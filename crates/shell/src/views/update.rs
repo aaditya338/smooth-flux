@@ -58,7 +58,7 @@ pub fn draw(ui: &mut Ui) {
     let own = Version::own();
     let newer = u.newer().is_some();
     let shown = u.release.as_ref().map_or(own, |r| r.version);
-    ui.text(&format!("{} {shown}", smooth_core::APP), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
+    ui.text(&format!("Smooth Flux {shown}"), rect(head.x, head.y + 1.0, head.w, 25.0), 19.0, 600, c.text);
     let sub = match (&u.stage, newer) {
         (_, true) => tr("You have {}").replace("{}", &own.to_string()),
         (Stage::Looking, _) => tr("Looking for a new version…").into(),
@@ -112,7 +112,7 @@ pub fn draw(ui: &mut Ui) {
     };
     if newer {
         last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
-        last(tr("Later"), Kind::Quiet, Act::Close);
+        last(tr("Not now"), Kind::Quiet, Act::Close);
     } else {
         last(tr("Close"), Kind::Normal, Act::Close);
     }

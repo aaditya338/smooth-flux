@@ -4,7 +4,17 @@ A Windows 11 shell with animated glass sliders, a pop-up volume mixer and live u
 
 ![Smooth taskbar over three wallpapers](docs/images/banner.webp)
 
-## What changes in Flux
+## Download Smooth Flux 0.6.0
+
+[Download smooth.exe for Windows 11 x64](https://github.com/aaditya338/smooth-flux/releases/latest/download/smooth.exe) · [Release notes](https://github.com/aaditya338/smooth-flux/releases/tag/flux-0.6.0)
+
+Quit Smooth before replacing your copy of `smooth.exe`. Launch the downloaded file to start Flux. The executable is unsigned and uses the same settings folder as Smooth.
+
+**Upgrading from Flux 0.5.0?** Download 0.6.0 manually once. The old build checks the original Smooth repository, so its Update button can replace Flux with upstream Smooth.
+
+## What’s new in 0.6.0
+
+Based on Smooth 0.6.0 with 16 languages and an optional Show Desktop button. Sliders follow the theme accent, and the taskbar refreshes its background after a window minimizes.
 
 - **Liquid Glass sliders** expand under your pointer as you drag brightness or volume. Only the slider rows repaint during a drag.
 - **Volume mixer** opens from the arrow beside the volume slider. Adjust individual apps there and use Sound to select an output device.
@@ -30,10 +40,14 @@ Quit any running copy of Smooth, then launch Flux.
 
 The executable still uses the name `smooth.exe` and shares settings with Smooth in `%LOCALAPPDATA%\Smooth`. Back up that folder before trying Flux if you want to preserve your current setup.
 
-**Updates** still point to the original Smooth project. Installing an upstream update can replace Flux. You can turn off update checks in **Settings → About**.
+## Updates
+
+Starting with 0.6.0, Flux checks [this repository’s latest release](https://github.com/aaditya338/smooth-flux/releases/latest) at startup and every six hours by default. Manage checks in **Settings → About**. Choose **Update now** to install a newer release. Flux verifies the download size, SHA-256 digest and executable version before replacing your copy.
+
+For maintainers, publish a stable release tagged `flux-X.Y.Z` with a `smooth.exe` asset reporting that same version. Mark it as the latest release.
 
 ## Credits and license
 
-Smooth Flux is an unofficial modification of [Smooth v0.5.0 by fursonek](https://github.com/fursonek/smooth/tree/42bcc18a8b64c7e0c5b82c5d0191aff53a04daea), modified December 26, 2026. The banner and [original documentation](UPSTREAM.md) come from Smooth. Downloads in that guide are for the upstream version.
+Smooth Flux is an unofficial modification of [Smooth v0.6.0 by fursonek](https://github.com/fursonek/smooth/tree/f8599a83c7216d11eca02cb884f4af203839281f), modified December 27, 2026. The banner and [original documentation](UPSTREAM.md) come from Smooth. Downloads in that guide are for the upstream version.
 
 Distributed under [GPL v3](LICENSE). Slider animation draws on [Liquid Glass by Bilal Abdullah Gürşen](https://github.com/bilalgursen/liquid-glass) under the [MIT license](LICENSE-liquid-glass.txt).

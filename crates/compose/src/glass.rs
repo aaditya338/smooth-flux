@@ -205,6 +205,14 @@ impl Glass {
         self.shadow.SetIsVisible(visible)
     }
 
+    pub fn refresh_backdrop(&self) -> Result<()> {
+        // Only live glass uses an effect brush. Keep its saturation and replace the stale input.
+        if let Ok(effect) = self.backdrop.Brush()?.cast::<CompositionEffectBrush>() {
+            effect.SetSourceParameter(h!("behind"), &self.gfx.compositor.CreateHostBackdropBrush()?)?;
+        }
+        Ok(())
+    }
+
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         match &s.backdrop {
@@ -322,6 +330,10 @@ impl Glass {
         let [px, py, w, h, r] = [0, 1, 2, 3, 4].map(|i| v[i].target());
         let (ax, ay) = self.anchor.get();
         Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
+    }
+    /// How long until nothing of it is more than a pixel from where it belongs.
+    pub fn left(&self, now: Instant) -> Duration {
+        self.values.borrow().iter().map(|v| v.left(now, 1.0)).max().unwrap_or_default()
     }
     pub fn settled(&self, now: Instant) -> bool {
         self.values.borrow().iter().all(|v| v.settled(now))
