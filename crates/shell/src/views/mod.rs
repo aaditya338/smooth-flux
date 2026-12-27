@@ -50,6 +50,7 @@ pub fn title(st: &State, w: &What) -> String {
     use smooth_core::i18n::tr;
     match w {
         What::Home => tr("Home").into(),
+        What::Spotlight => "Flux Spotlight".into(),
         What::Start => tr("Start").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
@@ -87,7 +88,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
         What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
-        What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
+        What::Spotlight | What::Start => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
         What::Shot => PILL | LISTS | ICONS | VIEW,
@@ -161,6 +162,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
+        What::Spotlight => start::spotlight_size(st, ctx),
         What::Start => start::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
@@ -190,6 +192,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn radius(w: &What, h: f32) -> f32 {
     match w {
         What::Island(_) => (h / 2.0).min(24.0),
+        What::Spotlight => if h <= start::HEAD { h / 2.0 } else { 20.0 },
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
@@ -202,6 +205,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
     match w {
         What::Island(i) => bar::draw(ui, *i),
         What::Home => home::draw(ui),
+        What::Spotlight => start::spotlight(ui),
         What::Start => start::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),

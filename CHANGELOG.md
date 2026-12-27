@@ -3,6 +3,11 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1
+
+- Smooth Flux now uses smooth-flux.exe, its own installation, settings and startup entry, and checks only aaditya338/smooth-flux releases.
+- Upgrade manually once from 0.6.0 or earlier. Disable startup in the old app and quit it before installing Flux.
+
 ## 0.6.0
 
 ### New

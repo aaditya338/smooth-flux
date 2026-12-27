@@ -20,6 +20,7 @@ pub enum Key {
     Notifications,
     Tray,
     Search,
+    Spotlight,
     /// Win+V: what was copied.
     Clips,
     /// Ctrl+Win+V: the volume of each app, and where the sound goes.
@@ -40,6 +41,7 @@ pub enum Key {
 /// Handle standalone Win while leaving Win combinations to Windows.
 pub static WIN_ONLY: AtomicBool = AtomicBool::new(false);
 pub static WIN: AtomicBool = AtomicBool::new(false);
+pub static SPOTLIGHT: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
 pub static VOLUME: AtomicBool = AtomicBool::new(false);
 pub static CLIPS: AtomicBool = AtomicBool::new(false);
@@ -110,6 +112,7 @@ struct Verdict {
 struct On {
     win_only: bool,
     win: bool,
+    spotlight: bool,
     alt_tab: bool,
     volume: bool,
     clips: bool,
@@ -252,6 +255,19 @@ impl Machine {
                 return Verdict { swallow: true, mask: false, key: (down && !(was && k == Key::Mute)).then_some(k) };
             }
         }
+        if v == VK_SPACE
+            && self.alt
+            && on.spotlight
+            && !on.switching
+            && !self.win
+            && !self.shift
+            && !self.down[VK_LCONTROL.0 as usize]
+            && !self.down[VK_RCONTROL.0 as usize]
+            && (self.eaten[vk as usize] || !was && down)
+        {
+            self.alt_kept = true;
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Spotlight) };
+        }
         if v == VK_TAB && self.alt && !self.win && on.alt_tab {
             self.alt_kept = true;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift)) };
@@ -348,6 +364,7 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                 let on = On {
                     win_only: WIN_ONLY.load(Relaxed),
                     win: WIN.load(Relaxed),
+                    spotlight: SPOTLIGHT.load(Relaxed),
                     alt_tab: ALT_TAB.load(Relaxed),
                     volume: VOLUME.load(Relaxed),
                     clips: CLIPS.load(Relaxed),
@@ -436,7 +453,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, deaf: false };
+    const ALL: On = On { spotlight: true, win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
@@ -444,6 +461,16 @@ mod tests {
     const ALT: u16 = VK_LMENU.0;
     const TAB: u16 = VK_TAB.0;
 
+    #[test]
+    fn spotlight_only_once_per_press() {
+        let space = VK_SPACE.0;
+        let seq = [(ALT, true), (space, true), (space, true), (ALT, false), (space, false)];
+        let v = run(&mut Machine::default(), &ALL, &seq);
+        assert_eq!(v[1].key, Some(Key::Spotlight));
+        assert!(v[2].key.is_none() && v[2].swallow && v[3].mask && v[4].swallow);
+        assert!(!run(&mut Machine::default(), &On { spotlight: false, ..ALL }, &seq)[1].swallow);
+        assert!(!run(&mut Machine::default(), &ALL, &[(VK_LCONTROL.0, true), (ALT, true), (space, true)])[2].swallow);
+    }
     #[test]
     fn win_alone_opens_start_and_hides_it_from_windows() {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
@@ -459,7 +486,7 @@ mod tests {
     }
     #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
+        let on = On { spotlight: false, win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -508,7 +535,7 @@ mod tests {
     #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false, deaf: false };
+            let on = On { spotlight: false, win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false, deaf: false };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });

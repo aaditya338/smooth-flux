@@ -82,6 +82,99 @@ pub fn draw(ui: &mut Ui) {
         ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
     }
 }
+pub(super) const HEAD: f32 = 66.0;
+const FIRST: f32 = 58.0;
+const NEXT: f32 = 44.0;
+const LABEL: f32 = 32.0;
+const FOOT: f32 = 48.0;
+
+fn spotlight_height(n: usize) -> f32 {
+    match n {
+        0 => HEAD,
+        1 => HEAD + LABEL + FIRST + FOOT,
+        _ => HEAD + 2.0 * LABEL + FIRST + (n - 1) as f32 * NEXT + FOOT,
+    }
+}
+pub fn spotlight_size(st: &State, ctx: Ctx) -> (f32, f32) {
+    let n = if searching(st) { st.results.len().min(ROWS) } else { 0 };
+    (660.0f32.min(ctx.w - 24.0), spotlight_height(n).min(ctx.h - 24.0))
+}
+
+pub fn spotlight(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut area = ui.p.area().inset(14.0, 0.0);
+    let mut head = area.cut_top(HEAD).inset(8.0, 0.0);
+    ui.p.icon(g::SEARCH, head.cut_left(26.0), 22.0, c.text);
+    head.cut_left(12.0);
+    let esc = head.cut_right(38.0).center(36.0, 23.0);
+    ui.p.fill(esc, 7.0, c.track);
+    ui.center("Esc", esc, 11.5, 500, c.dim);
+    ui.spot(esc, tr("Close"), 7.0, Act::Close);
+    head.cut_right(12.0);
+    let hint = tr("Search apps, files and the web");
+    let field = ui.spot(head, hint, 10.0, Act::Field(Field::Search));
+    field.role = Role::Field;
+    field.glow = None;
+    ui.edit(head, Field::Search, hint, 22.0);
+    if !searching(st) || st.results.is_empty() {
+        return;
+    }
+    let mut foot = area.cut_bottom(FOOT).inset(8.0, 0.0);
+    ui.p.fill(rect(foot.x, foot.y + 5.0, foot.w, 1.0), 0.0, c.line);
+    super::welcome::mark(ui, foot.cut_left(20.0).center(16.0, 16.0));
+    foot.cut_left(7.0);
+    ui.text("Flux Spotlight", foot.cut_left(110.0), 12.0, 600, c.dim);
+    ui.right(&format!("↑ ↓   {}       ↵   {}", tr("Choose"), tr("Open")), foot, 12.0, 400, c.dim);
+    ui.p.fill(rect(area.x, area.y, area.w, 1.0), 0.0, c.line);
+    ui.text("Best match", area.cut_top(LABEL).inset(10.0, 0.0), 12.0, 600, c.dim);
+    let count = st.results.len().min(ROWS);
+    let extra = if count > 1 { ((area.h - FIRST - LABEL) / NEXT).floor().max(0.0) as usize } else { 0 };
+    let skip = st.selected.saturating_sub(extra);
+    for (i, h) in st.results.iter().enumerate().take(count) {
+        if i > 0 && i <= skip {
+            continue;
+        }
+        if i == skip + 1 {
+            ui.text("Suggestions", area.cut_top(LABEL).inset(10.0, 0.0), 12.0, 600, c.dim);
+        }
+        if i > skip + extra {
+            break;
+        }
+        let top = i == 0;
+        let row = area.cut_top(if top { FIRST } else { NEXT }).inset(0.0, 1.0);
+        let selected = i == st.selected;
+        if selected {
+            ui.p.fill(row, 12.0, c.accent.alpha(0.28));
+            ui.p.stroke(row, 12.0, 0.8, c.accent.alpha(0.48));
+        }
+        let spot = ui.spot(row, &format!("{}, {}", h.title, h.kind), 12.0, Act::Result(i));
+        spot.role = Role::Radio(selected);
+        if let Act::Launch(id) = &h.act {
+            spot.alt = Act::Open(What::Menu(Menu::StartApp(id.clone())));
+        }
+        let mut line = row.inset(12.0, 0.0);
+        let icon = if top { 36.0 } else { 23.0 };
+        ui.picture(&h.icon, line.cut_left(if top { 40.0 } else { 28.0 }).center(icon, icon));
+        line.cut_left(12.0);
+        if top {
+            ui.right(&format!("{}  ↵", tr("Open")), line.cut_right(86.0), 12.5, 500, c.dim);
+            line.cut_top(5.0);
+            ui.text(&h.title, line.cut_top(24.0), 16.0, 600, c.text);
+            ui.text(h.kind, line.cut_top(19.0), 12.5, 400, c.dim);
+        } else {
+            ui.right(h.kind, line.cut_right(110.0), 12.5, 400, c.dim);
+            ui.text(&h.title, line, 14.0, 400, c.text);
+        }
+    }
+}
+
+#[test]
+fn spotlight_grows_only_when_it_has_results() {
+    assert_eq!(super::radius(&What::Spotlight, spotlight_height(0)), HEAD / 2.0);
+    assert!(spotlight_height(1) > HEAD);
+    assert_eq!(spotlight_height(3) - spotlight_height(2), NEXT);
+}
+
 fn recent(st: &State) -> usize {
     if st.cfg.search.recent {
         st.recent.len().min(6)

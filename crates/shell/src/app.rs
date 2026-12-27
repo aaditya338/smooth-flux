@@ -1378,6 +1378,7 @@ impl App {
         let on = !self.run.trial && !self.game;
         let win_only = !self.run.trial && self.game && g.win_key;
         keys::WIN_ONLY.store(win_only, Relaxed);
+        keys::SPOTLIGHT.store(on, Relaxed);
         keys::WIN.store(on && g.win_key, Relaxed);
         let alt_tab = !self.run.trial && g.alt_tab;
         keys::ALT_TAB.store(alt_tab, Relaxed);
@@ -1386,7 +1387,7 @@ impl App {
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
         keys::CLIPS.store(on && clips, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
-        if win_only || alt_tab || on && (g.win_key || g.media_keys || clips) {
+        if win_only || alt_tab || on {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1434,7 +1435,7 @@ impl App {
         self.later(Tick::Apps, ms);
     }
     fn refresh_search(&mut self) {
-        if self.panel() != Some(&What::Start) {
+        if !matches!(self.panel(), Some(What::Start | What::Spotlight)) {
             return;
         }
         let q = self.st.draft(Field::Search).to_string();
@@ -1761,12 +1762,12 @@ impl App {
         self.st.mixer = false;
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
         match w {
-            What::Start => {
+            What::Start | What::Spotlight => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
-                if self.st.cfg.search.recent {
+                if *w == What::Start && self.st.cfg.search.recent {
                     jobs::recent(&self.link);
                 }
             }
@@ -1817,6 +1818,11 @@ impl App {
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
+        if p.what == What::Spotlight {
+            self.cancel(Tick::Files);
+            self.st.results = Vec::new();
+            self.st.drafts.remove(&Field::Search);
+        }
         if p.what == What::Switcher {
             self.clear_switch();
         }

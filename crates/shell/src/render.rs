@@ -99,11 +99,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
-        "search" => {
+        "spotlight-empty" => {
+            st.field = Some(Field::Search);
+            What::Spotlight
+        }
+        "search" | "spotlight" => {
             st.drafts.insert(Field::Search, TextBox::new("no"));
             st.field = Some(Field::Search);
             st.results = crate::search::results(st, "no");
-            What::Start
+            if name == "spotlight" {
+                What::Spotlight
+            } else {
+                What::Start
+            }
         }
         "code" => What::Code,
         "update" | "updating" | "updated" | "stuck" => {
@@ -741,5 +749,43 @@ fn slider_drag_surface() -> Result<()> {
     }
     times.sort();
     println!("Slider row submission: median {} us, p95 {} us", times[60], times[114]);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a Windows graphics session"]
+fn spotlight_surface() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue =
+        unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    let gfx = Gfx::new()?;
+    let layer = gfx.layer()?;
+    let mut st = demo(true, None, None);
+    let ctx = Ctx { apps: 8, monitor: 1, w: 1920.0, h: 1080.0 };
+    st.field = Some(Field::Search);
+    let mut times = Vec::new();
+    for q in ["n", "no", "not", "note", "no", ""].into_iter().cycle().take(120) {
+        let start = Instant::now();
+        st.drafts.insert(Field::Search, TextBox::new(q));
+        st.results = crate::search::results(&st, q);
+        st.selected = 0;
+        let (w, h) = views::start::spotlight_size(&st, ctx);
+        layer.paint(w, h, 2.0, |p| {
+            let mut ui = Ui::new(p, &st, ctx);
+            views::start::spotlight(&mut ui);
+            let hits = ui.out.spots.iter().filter(|s| matches!(s.act, Act::Result(_))).count();
+            assert_eq!(hits, st.results.len().min(views::start::ROWS));
+            for spot in &ui.out.spots {
+                if let Act::Result(i) = spot.act {
+                    if let Act::Launch(id) = &st.results[i].act {
+                        assert!(matches!(&spot.alt, Act::Open(What::Menu(Menu::StartApp(target))) if target == id));
+                    }
+                }
+            }
+        })?;
+        times.push(start.elapsed().as_micros());
+    }
+    times.sort();
+    println!("Spotlight search and draw submission: median {} us, p95 {} us", times[60], times[114]);
     Ok(())
 }

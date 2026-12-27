@@ -4,13 +4,16 @@ A Windows 11 shell with animated glass sliders, a pop-up volume mixer and live u
 
 ![Smooth taskbar over three wallpapers](docs/images/banner.webp)
 
-## Download Smooth Flux 0.6.0
+## Install Smooth Flux 0.6.1
 
-[Download smooth.exe for Windows 11 x64](https://github.com/aaditya338/smooth-flux/releases/latest/download/smooth.exe) · [Release notes](https://github.com/aaditya338/smooth-flux/releases/tag/flux-0.6.0)
+Windows 11 x64. The executable is unsigned.
 
-Quit Smooth before replacing your copy of `smooth.exe`. Launch the downloaded file to start Flux. The executable is unsigned and uses the same settings folder as Smooth.
+1. Disable **Start with Windows** in the old app and quit it. Run one taskbar replacement at a time.
+2. Save **smooth-flux.exe**. This is a one-time manual upgrade from builds using **smooth.exe**.
+3. Run `.\smooth-flux.exe --install` in PowerShell from the download folder.
+4. Enable **Start with Windows** in Flux settings if desired.
 
-**Upgrading from Flux 0.5.0?** Download 0.6.0 manually once. The old build checks the original Smooth repository, so its Update button can replace Flux with upstream Smooth.
+Flux installs to `%LOCALAPPDATA%\Programs\Smooth Flux` and stores data in `%LOCALAPPDATA%\Smooth Flux`. To reuse your layout, copy `config.toml` from `%LOCALAPPDATA%\Smooth` before first launch.
 
 ## What’s new in 0.6.0
 
@@ -35,16 +38,14 @@ cargo build --release --locked
 Quit any running copy of Smooth, then launch Flux.
 
 ```powershell
-.\target\release\smooth.exe
+.\target\release\smooth-flux.exe
 ```
-
-The executable still uses the name `smooth.exe` and shares settings with Smooth in `%LOCALAPPDATA%\Smooth`. Back up that folder before trying Flux if you want to preserve your current setup.
 
 ## Updates
 
 Starting with 0.6.0, Flux checks [this repository’s latest release](https://github.com/aaditya338/smooth-flux/releases/latest) at startup and every six hours by default. Manage checks in **Settings → About**. Choose **Update now** to install a newer release. Flux verifies the download size, SHA-256 digest and executable version before replacing your copy.
 
-For maintainers, publish a stable release tagged `flux-X.Y.Z` with a `smooth.exe` asset reporting that same version. Mark it as the latest release.
+For maintainers, publish a stable release tagged `flux-X.Y.Z` with a `smooth-flux.exe` asset reporting that same version. Mark it as the latest release.
 
 ## Credits and license
 

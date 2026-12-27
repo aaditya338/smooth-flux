@@ -63,7 +63,7 @@ pub fn panel_owner(w: &What) -> Option<Island> {
     }
 }
 pub fn in_the_middle(w: &What) -> bool {
-    matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher)
+    matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Spotlight)
 }
 
 /// How much of the bar a screen shows.
@@ -407,6 +407,7 @@ impl Overlay {
         let rect_of = |p: &Panel| {
             let s = views::size(st, &sh, cx.ctx, &p.what);
             match &p.what {
+                What::Spotlight => rect((cx.ctx.w - s.0) * 0.5, (cx.ctx.h * 0.18).min(cx.ctx.h - s.1 - 12.0), s.0, s.1),
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(Menu::Mixer) => mixer_rect(cx.ctx, p.from, s),
                 What::Menu(Menu::Power) => layout::above(st, cx.ctx, p.from, s, 6.0),
@@ -419,7 +420,11 @@ impl Overlay {
         };
         let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), (0.5, 0.5)), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         for (slot, want, anchor) in slots {
-            let grows = matches!(want.as_ref().map(|p| &p.what), Some(What::Menu(Menu::Power | Menu::Mixer)));
+            let grows = match want.as_ref().map(|p| &p.what) {
+                Some(What::Menu(Menu::Power | Menu::Mixer)) => true,
+                Some(What::Menu(Menu::StartApp(_))) => matches!(panel.as_ref().map(|p| &p.what), Some(What::Spotlight)),
+                _ => false,
+            };
             if want.is_some() && slot.as_ref().is_some_and(|s| s.menu_origin.is_some() != grows || grows && want.as_ref().is_some_and(|p| s.what != p.what)) {
                 if let Some(s) = slot.take() {
                     self.panels.Children()?.Remove(&s.glass.root)?;
@@ -457,9 +462,11 @@ impl Overlay {
                         }
                         continue;
                     }
+                    let anchor = if p.what == What::Spotlight { (0.5, 0.0) } else { anchor };
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
+                        What::Spotlight => (r.cx(), r.y),
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),

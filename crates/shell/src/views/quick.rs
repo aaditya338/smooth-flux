@@ -51,12 +51,14 @@ fn brightness_never_controls_a_different_screen() {
     assert_eq!(brightness(&st, ctx).unwrap().level, 0.3);
 }
 
+const SLIDER_HEADER: f32 = 16.0;
+
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             let n = tray(st).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * 48.0 + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders * (48.0 + SLIDER_HEADER) + 2.0 * 66.0 + 8.0 + 12.0 + if n > 0.0 { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
@@ -186,6 +188,9 @@ fn glass_slider(ui: &mut Ui, mut r: Rect, value: f32, glyph: Option<char>, label
     let c = ui.c;
     let v = value.clamp(0.0, 1.0);
     if let Some(gl) = glyph {
+        let mut header = r.cut_top(SLIDER_HEADER).inset(7.0, 0.0);
+        ui.right(&super::bar::percent(v), header.cut_right(56.0), 12.0, 600, c.dim);
+        ui.text(label, header, 12.0, 600, c.text);
         ui.p.icon(gl, r.cut_left(32.0), 17.0, c.text);
     }
     let (press, position, velocity) = if ui.st.held_slider.as_ref() == Some(&slide) {
@@ -247,11 +252,12 @@ pub fn slider_rows(ui: &mut Ui, a: &mut Rect) {
     let first = ui.out.spots.len();
     let st = ui.st;
     if let Some(s) = brightness(st, ui.ctx) {
-        glass_slider(ui, a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        glass_slider(ui, a.cut_top(38.0 + SLIDER_HEADER), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
         a.cut_top(10.0);
     }
-    let mut volume = a.cut_top(38.0);
-    let button = volume.cut_right(38.0);
+    let mut volume = a.cut_top(38.0 + SLIDER_HEADER);
+    let mut button = volume.cut_right(38.0);
+    button.cut_top(SLIDER_HEADER);
     volume.cut_right(6.0);
     glass_slider(ui, volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);

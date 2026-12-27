@@ -6,7 +6,7 @@ use std::fmt;
 /// Where releases come from.
 pub const REPO: &str = "aaditya338/smooth-flux";
 /// The file of a release that is the program.
-const FILE: &str = "smooth.exe";
+pub const FILE: &str = "smooth-flux.exe";
 /// Nothing this program has a reason to be bigger than.
 pub const LARGEST: u64 = 64 << 20;
 
@@ -57,11 +57,13 @@ pub fn read(json: &str) -> Option<Release> {
     if ["draft", "prerelease"].iter().any(|k| v.get(k).and_then(Value::as_bool).unwrap_or(false)) {
         return None;
     }
-    let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
-    let digest = text(file, "digest").to_lowercase();
     let tag = text(&v, "tag_name");
+    let version = Version::parse(tag.strip_prefix("flux-").unwrap_or(&tag))?;
+    let name = if version <= Version(0, 6, 0) { "smooth.exe" } else { FILE };
+    let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == name)?;
+    let digest = text(file, "digest").to_lowercase();
     let r = Release {
-        version: Version::parse(tag.strip_prefix("flux-").unwrap_or(&tag))?,
+        version,
         notes: notes(&text(&v, "body")),
         url: text(file, "browser_download_url"),
         api: text(file, "url"),
@@ -69,7 +71,7 @@ pub fn read(json: &str) -> Option<Release> {
         sum: digest.strip_prefix("sha256:")?.into(),
         page: text(&v, "html_url"),
     };
-    let ours = r.url.starts_with(&format!("https://github.com/{REPO}/releases/download/"))
+    let ours = r.url == format!("https://github.com/{REPO}/releases/download/{tag}/{name}")
         && r.api.starts_with(&format!("https://api.github.com/repos/{REPO}/releases/assets/"))
         && r.page.starts_with(&format!("https://github.com/{REPO}/releases/"));
     let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
@@ -156,7 +158,31 @@ mod tests {
 
     #[test]
     fn flux_release_source() {
-        assert_eq!(answer(|v| v["tag_name"] = "flux-0.5.0".into()).unwrap().version, Version(0, 5, 0));
+        let next = |v: &mut Value| {
+            v["tag_name"] = "flux-0.6.2".into();
+            v["assets"][0]["name"] = "smooth-flux.exe".into();
+            v["assets"][0]["browser_download_url"] = "https://github.com/aaditya338/smooth-flux/releases/download/flux-0.6.2/smooth-flux.exe".into();
+        };
+        assert_eq!(answer(next).unwrap().version, Version(0, 6, 2));
+        assert!(answer(|v| {
+            next(v);
+            v["assets"][0]["name"] = "smooth.exe".into()
+        })
+        .is_none());
+        assert!(answer(|v| {
+            next(v);
+            v["assets"][0]["url"] = "https://api.github.com/repos/fursonek/smooth/releases/assets/1".into()
+        })
+        .is_none());
+        assert_eq!(
+            answer(|v| {
+                v["tag_name"] = "flux-0.5.0".into();
+                v["assets"][0]["browser_download_url"] = "https://github.com/aaditya338/smooth-flux/releases/download/flux-0.5.0/smooth.exe".into()
+            })
+            .unwrap()
+            .version,
+            Version(0, 5, 0)
+        );
         assert!(answer(|v| v["assets"][0]["browser_download_url"] = "https://github.com/fursonek/smooth/releases/download/v0.3.0/smooth.exe".into()).is_none());
     }
     fn answer(change: impl Fn(&mut Value)) -> Option<Release> {
