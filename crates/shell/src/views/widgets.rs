@@ -164,7 +164,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::Batteries => {
             let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
             title(ui, &mut a, "Device batteries", "");
-            ui.icon_button(gear, g::SETTINGS, "Bluetooth", Act::Open(What::Quick(Quick::Bluetooth)));
+            ui.icon_button(gear, g::SETTINGS, "Device batteries", Act::Open(What::Settings(Page::Bar)));
             ui.p.fill(a.cut_top(1.0), 0.0, c.track);
             a.cut_top(3.0);
             let count = battery_rows(st).count();

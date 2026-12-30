@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.2
+
+- Drag Tint without repeatedly rebuilding the desktop glass. The slider moves immediately and the background changes when you release it.
+- Turn Liquid glass controls on or off under Settings > Appearance. Glass switches and sliders are enabled by default.
+- Set Device batteries to Off, Left, Middle or Right under Settings > Bar. The battery panel gear opens this page. The pill appears when a supported device reports a level.
+- Fix slider grab positions in right-to-left layouts and handle narrow slider tracks.
+
+For a new Windows 11 x64 installation, download smooth-flux-setup.exe. Existing Flux installations use smooth-flux.exe for updates. Both files are unsigned.
+
 ## 0.7.1
 
 - Smooth Flux now includes the Smooth 0.7.1 updates.

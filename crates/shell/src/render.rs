@@ -1319,6 +1319,48 @@ fn radio_switch_surface() -> Result<()> {
 
 #[test]
 #[ignore = "requires a Windows graphics session"]
+fn tint_drag_surface() -> Result<()> {
+    use crate::surface::{Cx, Surface};
+    use smooth_compose::{parts::Lens, Backdrop, GlassStyle};
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    let lens = Lens::new(&gfx)?;
+    let style = GlassStyle::new(&gfx, Backdrop::Live, 1.5, (0.4,1.0), (0.,1.))?;
+    let ctx = Ctx { apps: 8, monitor: 1, w: 1920.0, h: 1080.0 };
+    for glass in [true, false] {
+        let mut st = demo(true, None, None);
+        st.cfg.look.liquid_controls = glass;
+        let tint = st.cfg.look.tint;
+        let what = What::Settings(Page::Look);
+        let cx = Cx { gfx: &gfx, st: &st, ctx, motion: Default::default(), scale: 1.5, lens: &lens };
+        let mut surface = Surface::new(&cx, &style, (1920.0, 1080.0), &what, rect(0.0, 0.0, 880.0, 620.0), (0.5, 0.0))?;
+        let place = surface.page.order().into_iter().find(|p| matches!(surface.page.spot(*p).unwrap().act, Act::Slide(Slide::Tint))).unwrap();
+        st.held_slider = Some(Slide::Tint);
+        st.slider_press.set(1.0);
+        let mut times = Vec::new();
+        for i in 0..120 {
+            let value = i as f32 / 119.0;
+            st.slider_position.set(value);
+            let cx = Cx { gfx: &gfx, st: &st, ctx, motion: Default::default(), scale: 1.5, lens: &lens };
+            let start = Instant::now();
+            surface.paint_slider(&cx)?;
+            times.push(start.elapsed().as_micros());
+            assert_eq!(surface.page.spot(place).unwrap().value, value);
+            assert_eq!(st.cfg.look.tint, tint);
+        }
+        times.sort();
+        println!("Tint glass={glass}: median {} us, p95 {} us", times[60], times[114]);
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a Windows graphics session"]
 fn slider_drag_surface() -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
     let _queue =

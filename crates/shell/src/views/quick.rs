@@ -182,7 +182,8 @@ fn thumb_rect(r: Rect, v: f32, press: f32, velocity: f32) -> Rect {
     let h = (68.0 + 52.0 * p) * u * (1.0 - stretch.abs() * 0.45);
     let x = r.x + r.h * 0.5 + length * v - u * (22.0 * clear + stretch * 60.0);
     let inset = (w * 0.5 * (1.0 - 0.44 * clear)).max(w * 0.5 - 6.0);
-    rect(x.clamp(r.x + inset, r.right() - inset) - w * 0.5, r.cy() - h * 0.5, w, h)
+    let center = if r.w <= 2.0 * inset { r.cx() } else { x.clamp(r.x + inset, r.right() - inset) };
+    rect(center - w * 0.5, r.cy() - h * 0.5, w, h)
 }
 
 pub fn grab_offset(r: Rect, v: f32, x: f32) -> Option<f32> {
@@ -191,7 +192,7 @@ pub fn grab_offset(r: Rect, v: f32, x: f32) -> Option<f32> {
     (dx.abs() <= thumb.w * 0.5 + slider_unit(r) * 8.0).then_some(dx)
 }
 
-pub(super) fn glass_slider(ui: &mut Ui, mut r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
+pub(crate) fn glass_slider(ui: &mut Ui, mut r: Rect, value: f32, glyph: Option<char>, label: &str, slide: Slide) {
     let c = ui.c;
     let v = value.clamp(0.0, 1.0);
     if let Some(gl) = glyph {
@@ -207,26 +208,32 @@ pub(super) fn glass_slider(ui: &mut Ui, mut r: Rect, value: f32, glyph: Option<c
     } else {
         (0.0, v, 0.0)
     };
-    let thumb = thumb_rect(r, position, press, velocity);
-    let h = 32.0 * slider_unit(r);
-    let track = r.center(r.w - r.h + h, h);
-    let end = r.x + r.h * 0.5 + (r.w - r.h) * position;
-    let clear = press.clamp(0.0, 1.0);
-    let radius = thumb.h * 0.5;
-    let rest = c.text.alpha(0.15);
-    ui.p.fill(thumb.offset(0.0, 1.2), radius, Color::BLACK.alpha(0.14));
-    ui.p.fill(track, h * 0.5, rest);
-    if position > 0.0 {
-        ui.p.fill(rect(track.x, track.y, end - track.x, h), h * 0.5, c.accent);
-    }
-    if clear > 0.0 {
-        ui.p.lens_edges(thumb, track, end, c.accent, rest);
-        ui.p.fill_gradient(thumb, radius, &[(0.0, Color::WHITE.alpha(0.025)), (0.42, Color::WHITE.alpha(0.115)), (1.0, Color::WHITE.alpha(0.035))], true);
-        ui.p.stroke(thumb, radius, 0.95, Color::WHITE.alpha(clear * 0.22));
-    }
-    if clear < 1.0 {
-        let edge = smooth_core::color::rgb(0xe9ebef).alpha(1.0 - clear);
-        ui.p.fill_gradient(thumb, radius, &[(0.0, edge), (0.28, Color::WHITE.alpha(1.0 - clear)), (0.7, Color::WHITE.alpha(1.0 - clear)), (1.0, edge)], false);
+    if !ui.st.cfg.look.liquid_controls {
+        let radius = r.h * 0.5;
+        ui.p.fill(r, radius, c.track);
+        ui.p.fill(rect(r.x, r.y, r.h + (r.w - r.h) * position, r.h), radius, c.accent);
+    } else {
+        let thumb = thumb_rect(r, position, press, velocity);
+        let h = 32.0 * slider_unit(r);
+        let track = r.center(r.w - r.h + h, h);
+        let end = r.x + r.h * 0.5 + (r.w - r.h) * position;
+        let clear = press.clamp(0.0, 1.0);
+        let radius = thumb.h * 0.5;
+        let rest = c.text.alpha(0.15);
+        ui.p.fill(thumb.offset(0.0, 1.2), radius, Color::BLACK.alpha(0.14));
+        ui.p.fill(track, h * 0.5, rest);
+        if position > 0.0 {
+            ui.p.fill(rect(track.x, track.y, end - track.x, h), h * 0.5, c.accent);
+        }
+        if clear > 0.0 {
+            ui.p.lens_edges(thumb, track, end, c.accent, rest);
+            ui.p.fill_gradient(thumb, radius, &[(0.0, Color::WHITE.alpha(0.025)), (0.42, Color::WHITE.alpha(0.115)), (1.0, Color::WHITE.alpha(0.035))], true);
+            ui.p.stroke(thumb, radius, 0.95, Color::WHITE.alpha(clear * 0.22));
+        }
+        if clear < 1.0 {
+            let edge = smooth_core::color::rgb(0xe9ebef).alpha(1.0 - clear);
+            ui.p.fill_gradient(thumb, radius, &[(0.0, edge), (0.28, Color::WHITE.alpha(1.0 - clear)), (0.7, Color::WHITE.alpha(1.0 - clear)), (1.0, edge)], false);
+        }
     }
     let s = ui.spot(r, label, r.h / 2.0, Act::Slide(slide));
     s.role = Role::Slider;
@@ -237,6 +244,7 @@ pub(super) fn glass_slider(ui: &mut Ui, mut r: Rect, value: f32, glyph: Option<c
 #[test]
 fn slider_grab_preserves_value_and_lens_fits() {
     let main = rect(0.0, 0.0, 272.0, 38.0);
+    assert_eq!(thumb_rect(rect(0.0,0.0,40.0,38.0),0.5,1.0,0.0).cx(),20.0);
     let lens = thumb_rect(main, 0.56, 1.0, 0.0);
     assert_eq!(lens.h, 33.75);
     assert!((main.x + 19.0 + 234.0 * 0.56 - lens.cx() - 6.1875).abs() < 0.001);

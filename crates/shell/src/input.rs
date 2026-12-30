@@ -873,8 +873,10 @@ impl App {
                     self.st.held_slider = Some(s.clone());
                     self.press_slider(1.0);
                     // Preserve the grab point on the thumb. A track click seeks immediately.
-                    if let Some(offset) = crate::views::quick::grab_offset(r, spot.value, x) {
-                        r = r.offset(offset, 0.0);
+                    let rtl = self.leftward(s);
+                    let local = if rtl { r.x + r.right() - x } else { x };
+                    if let Some(offset) = crate::views::quick::grab_offset(r, spot.value, local).filter(|_| self.st.cfg.look.liquid_controls) {
+                        r = r.offset(if rtl { -offset } else { offset }, 0.0);
                     } else {
                         self.slide(s, r, thick, x);
                     }

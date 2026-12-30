@@ -928,8 +928,11 @@ impl App {
             return;
         }
         let redraw = if matches!(self.panel(), Some(What::Settings(_))) { topic::VIEW } else { topic::SOUND };
-        let changed = self.slider_changed;
-        self.flush_slider();
+        // Tint changes rebuild the desktop glass. Preview only the thumb until slide_end.
+        let changed = self.slider_changed && !matches!(self.st.held_slider, Some(Slide::Tint));
+        if changed {
+            self.flush_slider();
+        }
         let now = Instant::now();
         let dt = now.duration_since(self.st.slider_time).as_secs_f32();
         self.st.slider_time = now;
@@ -3807,9 +3810,12 @@ impl App {
             self.later(Tick::Stats, 0);
         }
         if was.bar.zone(Island::Batteries).is_some() != now.bar.zone(Island::Batteries).is_some() {
-            self.after(Tick::UsbBatteries, 0);
+            self.cancel(Tick::UsbBatteries);
+            if now.bar.zone(Island::Batteries).is_some() {
+                self.after(Tick::UsbBatteries, 0);
+            }
             self.st.usb_batteries.clear();
-            let _ = self.to.net.send(net::Cmd::WatchBatteries(now.bar.zone(Island::Batteries).is_some()));
+            let _ = self.to.net.send(net::Cmd::WatchBatteries(self.devices.watched || now.bar.zone(Island::Batteries).is_some()));
         }
         let shows = |c: &Config, i| c.bar.zone(i).map(|_| (c.bar.disk, c.bar.gpu, c.bar.card.clone()));
         if [Island::Disk, Island::Gpu].into_iter().any(|i| shows(&now, i).is_some() && shows(&now, i) != shows(&was, i)) {

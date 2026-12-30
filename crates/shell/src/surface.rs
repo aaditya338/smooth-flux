@@ -1,6 +1,6 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
-use crate::state::{Menu,Quick,Act, Field, State, What};
+use crate::state::{Menu,Quick,Slide,Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
@@ -1582,6 +1582,22 @@ impl Surface {
                         old.value = new.value;
                     }
                 })
+            }
+            What::Settings(_) if matches!(cx.st.held_slider, Some(Slide::Tint)) => {
+                let Some(body) = &mut self.page.body else { return Ok(()) };
+                let Some(s) = body.out.spots.iter_mut().find(|s| matches!(s.act, Act::Slide(Slide::Tint))) else { return Ok(()) };
+                s.value = cx.st.slider_position.target();
+                for (&i, layer) in &body.strips {
+                    let r = s.r.offset(0.0, -strip(i, body.total, cx.scale).0);
+                    let area = r.inset(-7.0, -2.0);
+                    layer.repaint(area, cx.scale, |p| {
+                        let mut ui = Ui::new(p, cx.st, cx.ctx);
+                        let r = if cx.st.rtl { r.mirror(ui.p.size.0) } else { r };
+                        ui.p.fill(r.inset(-8.0, -3.0), 0.0, ui.c.card);
+                        views::quick::glass_slider(&mut ui, r, s.value, None, &s.label, Slide::Tint);
+                    })?;
+                }
+                Ok(())
             }
             What::Menu(Menu::Mixer) | What::Settings(_) => {
                 if let Some(body) = &mut self.page.body {

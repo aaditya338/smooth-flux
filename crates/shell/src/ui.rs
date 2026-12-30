@@ -418,6 +418,13 @@ impl<'a, 'p> Ui<'a, 'p> {
     }
     /// The whole row is interactive. Padding positions only the switch itself.
     pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) {
+        if !self.st.cfg.look.liquid_controls {
+            let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
+            self.p.fill(t, 12.0, if on { self.c.accent } else { self.c.track });
+            self.p.circle(if on { t.right() - 12.0 } else { t.x + 12.0 }, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
+            self.spot(r, label, radius, act).role = Role::Toggle(on);
+            return;
+        }
         self.draw_toggle(r, pad, on, label);
         let spot = self.spot(r, label, radius, act);
         spot.role = Role::Toggle(on);

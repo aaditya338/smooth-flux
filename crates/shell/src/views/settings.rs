@@ -352,6 +352,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Look => &[
             "look.theme",
             "look.glass",
+            "look.liquid_controls",
             "look.tint",
             "look.shadows",
             "look.corners",
@@ -569,6 +570,7 @@ fn look(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Glass"));
+    l.toggle(tr("Liquid glass controls"), "", st.cfg.look.liquid_controls, |c| c.look.liquid_controls ^= true);
     // What would change nothing is not there, and the reason is.
     let own = st.contrast.is_none();
     if !own {
@@ -656,6 +658,36 @@ fn hiding_note(l: &mut List, now: Hide) {
     }
 }
 
+fn island_position(l: &mut List, i: Island) {
+    let st = l.ui.st;
+    let cfg = &st.cfg;
+    let now = cfg.bar.zone(i);
+    let ends = match cfg.bar.edge.upright() {
+        true => [tr("Top"), tr("Bottom")],
+        // Where one reads from right to left, the first group is on the right.
+        false if st.rtl => [tr("Right"), tr("Left")],
+        false => [tr("Left"), tr("Right")],
+    };
+    let places = [(tr("Off"), None), (ends[0], Some(Zone::Left)), (tr("Middle"), Some(Zone::Middle)), (ends[1], Some(Zone::Right))];
+    // The tray is there as soon as something is pinned to it.
+    let places = places.iter().filter(|p| p.1.is_some() || !i.fixed() && i != Island::Tray);
+    let places: Vec<_> = places
+        .map(|(name, z)| {
+            (*name, now == *z, {
+                let z = *z;
+                Rc::new(move |c: &mut Config| c.bar.put(i, z)) as Change
+            })
+        })
+        .collect();
+    match i {
+        Island::Tray if !cfg.bar.has_tray() => {}
+        _ => {
+            let sub = l.room(i);
+            l.pick(island_name(i), sub, &places)
+        }
+    }
+}
+
 fn bar(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -672,6 +704,7 @@ fn bar(l: &mut List) {
         return;
     }
     l.section(tr("Position"));
+    island_position(l, Island::Batteries);
     l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
     l.amount(tr("Distance from the edge"), &format!("{} px", cfg.bar.distance as u32), cfg.bar.distance / Bar::DISTANCE_MAX, Slide::Distance);
     l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
@@ -736,32 +769,9 @@ fn islands(l: &mut List) {
     if !cfg.bar.locked {
         l.note(tr("Drag islands along the bar to arrange them."));
     }
-    let ends = match cfg.bar.edge.upright() {
-        true => [tr("Top"), tr("Bottom")],
-        // Where one reads from right to left, the first group is on the right.
-        false if st.rtl => [tr("Right"), tr("Left")],
-        false => [tr("Left"), tr("Right")],
-    };
     for i in Island::ALL.iter().copied().filter(|i| *i != Island::Steam) {
         let now = cfg.bar.zone(i);
-        let places = [(tr("Off"), None), (ends[0], Some(Zone::Left)), (tr("Middle"), Some(Zone::Middle)), (ends[1], Some(Zone::Right))];
-        // The tray is there as soon as something is pinned to it.
-        let places = places.iter().filter(|p| p.1.is_some() || !i.fixed() && i != Island::Tray);
-        let places: Vec<_> = places
-            .map(|(name, z)| {
-                (*name, now == *z, {
-                    let z = *z;
-                    Rc::new(move |c: &mut Config| c.bar.put(i, z)) as Change
-                })
-            })
-            .collect();
-        match i {
-            Island::Tray if !cfg.bar.has_tray() => {}
-            _ => {
-                let sub = l.room(i);
-                l.pick(island_name(i), sub, &places)
-            }
-        }
+        island_position(l, i);
         if i == Island::Disk && now.is_some() {
             l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             // Known since the island measures them.

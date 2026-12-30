@@ -466,6 +466,7 @@ pub struct Look {
     pub animations: Animations,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
+    pub liquid_controls: bool,
     pub marquee: bool,
     pub saving: Saving,
     pub album_colour: bool,
@@ -1149,6 +1150,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             saving: Saving::Windows,
+            liquid_controls: true,
             marquee: true,
             album_colour: true,
         }
@@ -1610,6 +1612,22 @@ mod tests {
         assert_eq!((c.status.hidden, c.status.seconds), (vec![Symbol::Sound], true));
         assert_eq!(Config::parse("[status]\nhidden = [\"toaster\"]\nseconds = true").status, Status { seconds: true, ..Default::default() });
     }
+    #[test]
+    fn battery_position_survives_restart() {
+        let mut cfg = Config::default();
+        for zone in [Some(Zone::Left), None, Some(Zone::Right), Some(Zone::Middle)] {
+            cfg.bar.put(Island::Batteries, zone);
+            cfg = Config::parse(&cfg.text().unwrap());
+            assert_eq!(cfg.bar.zone(Island::Batteries), zone);
+        }
+    }
+
+    #[test]
+    fn liquid_controls_default_on_and_can_be_disabled() {
+        assert!(Config::default().look.liquid_controls);
+        assert!(!Config::default().with("look.liquid_controls=false").unwrap().look.liquid_controls);
+    }
+
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");
