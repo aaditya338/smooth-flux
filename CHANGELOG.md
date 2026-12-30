@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.3
+
+- New installs start with the Flux layout, dark live glass, blue accent, relaxed spring motion and 114% scale.
+- Song progress follows the edge of the music pill in the album colour, including while the playback controls are showing. The player must report a track duration.
+- The bar includes status, AI limits, apps, tray, the media pill, device batteries and Show Desktop. Battery levels appear when supported devices report them.
+- Includes Spotlight with custom search engines, Steam and app download progress, glass switches and sliders, the volume mixer and the Tint performance fix.
+- On an existing customized setup, choose Settings > Appearance > Flux layout > Apply to replace the layout and visual settings. Pins, accounts and search providers are preserved.
+
+For a new Windows 11 x64 installation, download smooth-flux-setup.exe. Existing Flux installations use smooth-flux.exe for updates. Both files are unsigned.
+
 ## 0.7.2
 
 - Drag Tint without repeatedly rebuilding the desktop glass. The slider moves immediately and the background changes when you release it.

@@ -1501,13 +1501,56 @@ impl Config {
         }
         c
     }
+    /// Only the public appearance and layout. Keep accounts, pins and search providers local.
+    pub fn flux_layout(&mut self) {
+        use Island::*;
+        self.general.size = 114.0;
+        self.look = Look {
+            theme: Theme::Dark,
+            tint: 0.4920592,
+            accent: "#7aa2f7".into(),
+            speed: MotionSpeed::Relaxed,
+            font: self.look.font.clone(),
+            animations: self.look.animations,
+            saving: self.look.saving,
+            ..Look::default()
+        };
+        self.bar.edge = Edge::Bottom;
+        self.bar.backing = Backing::Filled;
+        self.bar.left.clear();
+        self.bar.order = vec![Status, Ai, Apps, Tray, Pill, Batteries];
+        self.bar.right = vec![ShowDesktop];
+        self.bar.magnify = true;
+        self.bar.hop = true;
+        self.bar.badges = true;
+        self.pill.music = true;
+        self.pill.keys = true;
+        self.pill.progress = true;
+        self.ai.detail = Detail::Rings;
+    }
+
     pub fn load(path: &Path) -> Config {
-        let Some(t) = crate::store::read(path) else { return Config::default() };
+        let Some(t) = crate::store::read(path) else {
+            let mut cfg = Config::default();
+            cfg.flux_layout();
+            return cfg;
+        };
         if t.parse::<toml::Table>().is_err() {
             // A slip made by hand would otherwise be lost for good with the next change.
             let _ = std::fs::copy(path, path.with_extension("broken.toml"));
+            return Config::default();
         }
-        Config::parse(&t)
+        let mut cfg = Config::parse(&t);
+        // Upgrade untouched stock visuals only. A customized installation can opt in from Appearance.
+        let old = Bar::default();
+        if cfg.look == Look::default() && cfg.pill == PillCfg::default() && cfg.general.size == General::default().size
+            && cfg.bar.order == old.order && cfg.bar.left.is_empty() && cfg.bar.right.is_empty()
+            && cfg.bar.edge == old.edge && cfg.bar.backing == old.backing && cfg.bar.magnify && cfg.bar.hop && cfg.bar.badges
+            && cfg.ai.detail == Detail::Rings
+        {
+            cfg.flux_layout();
+        }
+        cfg
     }
     /// What the settings file says.
     pub fn text(&self) -> std::io::Result<String> {
@@ -1612,6 +1655,24 @@ mod tests {
         assert_eq!((c.status.hidden, c.status.seconds), (vec![Symbol::Sound], true));
         assert_eq!(Config::parse("[status]\nhidden = [\"toaster\"]\nseconds = true").status, Status { seconds: true, ..Default::default() });
     }
+    #[test]
+    fn flux_install_and_upgrade_preserve_local_choices() {
+        let file = std::env::temp_dir().join(format!("flux-layout-{}.toml", std::process::id()));
+        let fresh = Config::load(&file);
+        assert!(fresh.pill.progress && fresh.look.album_colour && fresh.look.liquid_controls);
+        assert_eq!(fresh.bar.zone(Island::Batteries), Some(Zone::Middle));
+        let mut old = Config::default();
+        old.bar.pins = Some(vec!["test-pin".into()]);
+        old.save(&file).unwrap();
+        let mut upgraded = Config::load(&file);
+        assert!(upgraded.pill.progress);
+        assert_eq!(upgraded.bar.pins, old.bar.pins);
+        upgraded.pill.progress = false;
+        upgraded.save(&file).unwrap();
+        assert_eq!(Config::load(&file), upgraded);
+        std::fs::remove_file(file).unwrap();
+    }
+
     #[test]
     fn battery_position_survives_restart() {
         let mut cfg = Config::default();

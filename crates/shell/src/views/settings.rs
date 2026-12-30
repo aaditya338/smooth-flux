@@ -569,6 +569,7 @@ fn stand_ins(l: &mut List) {
 fn look(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
+    l.button("Flux layout", "Apply bar layout, colours, motion and song progress", "Apply", Act::Set(Rc::new(Config::flux_layout)));
     l.section(tr("Glass"));
     l.toggle(tr("Liquid glass controls"), "", st.cfg.look.liquid_controls, |c| c.look.liquid_controls ^= true);
     // What would change nothing is not there, and the reason is.

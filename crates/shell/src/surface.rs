@@ -1826,6 +1826,20 @@ fn download_ring_animation() -> Result<()> {
         playing: true, position: 0.0, duration: 214.0, at: Instant::now(),
         can_next: true, can_prev: true, can_seek: true, source: None, sources: 1,
     };
+    let mut cfg = smooth_core::config::Config::default();
+    cfg.flux_layout();
+    let mut player = State::new(cfg, smooth_platform::util::system_look());
+    song.title = "Demo".into();
+    player.track = Some(song.clone());
+    let pill = gfx.layer()?;
+    for hover in [false, true] {
+        player.keys = hover.then_some(crate::state::Keys { monitor: 1, width: 260.0, hold: false });
+        pill.paint(260.0, 48.0, 1.5, |p| {
+            let mut ui = Ui::new(p, &player, ctx);
+            views::bar::draw(&mut ui, smooth_core::config::Island::Pill);
+            assert!(ui.out.song_border.is_some());
+        })?;
+    }
     for (area, radius) in [((438., 66.), 33.), ((66., 132.), 33.), ((438., 66.), 12.), ((438., 66.), 0.)] {
         let mut border = SongBorder::new(&cx, area, radius)?;
         assert!(border.visual.Shapes()?.Size()? >= 4);
