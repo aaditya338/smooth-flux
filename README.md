@@ -4,14 +4,13 @@ A Windows 11 shell with animated glass sliders, a pop-up volume mixer and live u
 
 ![Smooth taskbar over three wallpapers](docs/images/banner.webp)
 
-## Install Smooth Flux 0.6.1
+## Install Smooth Flux 0.7.0
 
 Windows 11 x64. The executable is unsigned.
 
 1. Disable **Start with Windows** in the old app and quit it. Run one taskbar replacement at a time.
-2. Save **smooth-flux.exe**. This is a one-time manual upgrade from builds using **smooth.exe**.
-3. Run `.\smooth-flux.exe --install` in PowerShell from the download folder.
-4. Enable **Start with Windows** in Flux settings if desired.
+2. Open **smooth-flux-setup.exe**. Click **Install**.
+3. Enable **Start with Windows** in Flux settings if desired.
 
 Flux installs to `%LOCALAPPDATA%\Programs\Smooth Flux` and stores data in `%LOCALAPPDATA%\Smooth Flux`. To reuse your layout, copy `config.toml` from `%LOCALAPPDATA%\Smooth` before first launch.
 
@@ -32,7 +31,8 @@ Use Windows 11 x64 with Git, [Rust](https://rustup.rs/) and the Visual Studio C+
 ```powershell
 git clone https://github.com/aaditya338/smooth-flux.git
 cd smooth-flux
-cargo build --release --locked
+cargo build --release --locked -p smooth-shell --bin smooth-flux
+cargo build --release --locked -p smooth-shell --features setup --bin smooth-flux-setup
 ```
 
 Quit any running copy of Smooth, then launch Flux.
@@ -45,10 +45,11 @@ Quit any running copy of Smooth, then launch Flux.
 
 Starting with 0.6.0, Flux checks [this repository’s latest release](https://github.com/aaditya338/smooth-flux/releases/latest) at startup and every six hours by default. Manage checks in **Settings → About**. Choose **Update now** to install a newer release. Flux verifies the download size, SHA-256 digest and executable version before replacing your copy.
 
-For maintainers, publish a stable release tagged `flux-X.Y.Z` with a `smooth-flux.exe` asset reporting that same version. Mark it as the latest release.
+For maintainers, publish a stable release tagged `flux-X.Y.Z` with a `smooth-flux.exe` asset reporting that same version. Include smooth-flux-setup.exe for new installations. Build the shell and setup in the order above. Mark it as the latest release.
 
 ## Credits and license
 
 Smooth Flux is an unofficial modification of [Smooth v0.6.0 by fursonek](https://github.com/fursonek/smooth/tree/f8599a83c7216d11eca02cb884f4af203839281f), modified December 27, 2026. The banner and [original documentation](UPSTREAM.md) come from Smooth. Downloads in that guide are for the upstream version.
+
 
 Distributed under [GPL v3](LICENSE). Slider animation draws on [Liquid Glass by Bilal Abdullah Gürşen](https://github.com/bilalgursen/liquid-glass) under the [MIT license](LICENSE-liquid-glass.txt).

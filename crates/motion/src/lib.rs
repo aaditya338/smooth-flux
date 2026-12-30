@@ -145,7 +145,7 @@ pub enum Speed {
 pub struct Motion {
     pub style: Style,
     pub speed: Speed,
-    /// Windows' "Animation effects" is off: everything arrives at once.
+    /// No animations are wanted: everything arrives at once.
     pub reduced: bool,
 }
 
@@ -175,19 +175,41 @@ impl Motion {
     pub fn panel(&self) -> Option<Spring> {
         self.spring(15.0, 0.78)
     }
+    /// Keep the pill and its neighbours aligned while revealing a tall readout.
+    pub fn readout(&self) -> Option<Spring> {
+        self.spring(17.0, 1.0)
+    }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)
     }
+    /// Dynamic Island-style capsule expansion for Spotlight (subtle spring overshoot).
+    pub fn island_open(&self) -> Option<Spring> {
+        self.spring(17.0, 0.72)
+    }
+    /// Crisp zero-overshoot collapse back into the Spotlight capsule.
+    pub fn island_close(&self) -> Option<Spring> {
+        self.spring(22.0, 1.0)
+    }
     /// Selection rings, dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
+    }
+    pub fn switch_position(&self) -> Option<Spring> {
+        self.spring(32.0, 0.83)
+    }
+    pub fn switch_press(&self) -> Option<Spring> {
+        self.spring(46.0, 1.0)
     }
     pub fn slider_press(&self) -> Option<Spring> {
         self.spring(16.0, 0.6)
     }
     pub fn slider_position(&self) -> Option<Spring> {
         self.spring(30.0, 1.0)
+    }
+    /// One line of a song giving way to the next: slow enough to be seen, done long before the one after it.
+    pub fn verse(&self) -> (Option<Spring>, Duration) {
+        (self.spring(11.0, 0.85), self.time(240.0))
     }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
@@ -205,7 +227,17 @@ impl Motion {
     }
     /// Going back over it.
     pub fn sink(&self) -> Option<Spring> {
-        self.spring(24.0, 1.0)
+        self.spring(18.0, 1.0)
+    }
+    /// The run-up before that: how fast it sets out the other way, as a part of the whole way each second. With the spring it
+    /// gets faster, so it goes equally far back at any speed. What is close to the pointer goes further, and nothing where
+    /// it is to be calm.
+    pub fn run_up(&self, near: f32) -> Option<f32> {
+        self.sink().filter(|_| self.style != Style::Calm).map(|s| s.omega * (0.36 + 0.22 * near))
+    }
+    /// How long that can be seen.
+    pub fn sinking(&self) -> Duration {
+        self.time(260.0)
     }
     /// When the wave that starts at the pointer gets `far` away from it.
     pub fn wave(&self, far: f32) -> Duration {
@@ -247,6 +279,18 @@ impl Motion {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn switch_reaches_the_stop_quickly_with_subpixel_bounce() {
+        let spring = super::Motion::default().switch_position().unwrap();
+        assert!(spring.sample(0.0, 0.0, 1.0, 0.12).0 > 0.94);
+        assert!(spring.overshoot() < 0.02);
+        assert!(spring.settle(0.0005) < 0.30);
+        let press = Motion::default().switch_press().unwrap();
+        assert!(press.sample(0.0, 0.0, 1.0, 0.04).0 > 0.5);
+        let reduced = Motion { reduced: true, ..Default::default() };
+        assert!(reduced.switch_press().is_none() && reduced.switch_position().is_none());
+    }
+
     use super::*;
 
     #[test]
@@ -272,6 +316,30 @@ mod tests {
         assert!((s.sample(0.0, 0.0, 1.0, 3.0).0 - 1.0).abs() < 1e-4);
     }
 
+    #[test]
+    fn leaving_can_be_seen() {
+        for speed in [Speed::Relaxed, Speed::Normal, Speed::Snappy] {
+            let m = Motion { speed, ..Default::default() };
+            let gone = |part: f32| m.sink().unwrap().sample(0.0, 0.0, 1.0, m.sinking().as_secs_f32() * part).0;
+            assert!(gone(0.2) < 0.4 && gone(1.0) > 0.9, "{speed:?}: {} {}", gone(0.2), gone(1.0));
+        }
+    }
+
+    #[test]
+    fn the_bar_lifts_a_little_and_leaves_as_soon_as_before() {
+        for speed in [Speed::Relaxed, Speed::Normal, Speed::Snappy] {
+            let m = Motion { speed, ..Default::default() };
+            for (near, height) in [(0.0, 2.0..4.0), (1.0, 5.0..8.0)] {
+                let at = |part| m.sink().unwrap().sample(0.0, -76.0 * m.run_up(near).unwrap(), 76.0, m.sinking().as_secs_f32() * part);
+                assert!(height.contains(&-at(0.08).0), "{:?}", at(0.08));
+                assert!(at(0.25).1 > 0.0, "on its way after a quarter of the time");
+                assert!((0.9..=1.0).contains(&(at(1.0).0 / 76.0)));
+            }
+        }
+        for m in [Motion { reduced: true, ..Default::default() }, Motion { style: Style::Calm, ..Default::default() }] {
+            assert_eq!(m.run_up(1.0), None);
+        }
+    }
     #[test]
     fn it_is_there_when_it_says_so() {
         let t0 = Instant::now();
@@ -329,6 +397,21 @@ mod tests {
         assert!(m.emerge(1.0).unwrap().overshoot() > m.emerge(0.0).unwrap().overshoot());
     }
 
+    #[test]
+    fn readouts_settle_without_reversing() {
+        for speed in [Speed::Relaxed, Speed::Normal, Speed::Snappy] {
+            let m = Motion { speed, ..Default::default() };
+            let spring = m.readout().unwrap();
+            let mut last = 0.0;
+            for tick in 0..=144 {
+                let x = spring.sample(0.0, 0.0, 1.0, tick as f32 / 144.0).0;
+                assert!(x >= last && x <= 1.0);
+                last = x;
+            }
+            assert!(last > 0.999);
+            assert!(Motion { reduced: true, ..m }.readout().is_none());
+        }
+    }
     #[test]
     fn calm_never_overshoots() {
         let m = Motion { style: Style::Calm, ..Default::default() };

@@ -1,7 +1,19 @@
 # Changes
 
+## Unreleased
+
+- Flux Task Manager is now a separate application with its own installation and settings.
+
+
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
+
+## 0.7.0
+
+- Add Flux Task Manager in its own window. When updating from 0.6.1, look for the optional install prompt shortly after Flux restarts. Future updates refresh the companion when installed.
+- Connect and disconnect paired Bluetooth devices from Quick Settings.
+- Show Steam download progress, speed and time remaining on the bar.
+- Fix Spotlight getting stuck after losing focus or receiving stale search results.
 
 ## 0.6.1
 

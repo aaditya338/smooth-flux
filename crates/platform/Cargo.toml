@@ -12,3 +12,5 @@ smooth-core.workspace = true
 windows.workspace = true
 windows-core.workspace = true
 windows-collections.workspace = true
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+windows-future.workspace = true

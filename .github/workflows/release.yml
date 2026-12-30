@@ -25,8 +25,10 @@ jobs:
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell
+      - run: cargo build --release --locked -p smooth-shell --bin smooth-flux
+      - run: cargo build --release --locked -p smooth-shell --features setup --bin smooth-flux-setup
+      - run: cargo test --release --locked -p smooth-shell --features setup --bin smooth-flux-setup
       - name: It says what it should
         run: test "$(target/release/smooth-flux.exe --version | tr -d '\r')" = "Smooth Flux ${TAG#flux-}"
       # Running copies look for a file of this name, and compare it with the sum GitHub keeps.
-      - run: gh release create "$TAG" target/release/smooth-flux.exe --verify-tag --title "Smooth Flux ${TAG#flux-}" --notes-file notes.md
+      - run: gh release create "$TAG" target/release/smooth-flux-setup.exe target/release/smooth-flux.exe --verify-tag --title "Smooth Flux ${TAG#flux-}" --notes-file notes.md

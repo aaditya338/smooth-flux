@@ -24,11 +24,11 @@ fn main() {
             }
             "wins" => {
                 let l = wins::Lister::default();
-                for w in l.list() {
-                    println!("{} [{}] {} min={} full={:?}", w.title.chars().take(24).collect::<String>(), w.aumid, w.exe, w.minimized, wins::fullscreen(w.hwnd));
+                for (w, aside) in l.list(false) {
+                    println!("{} [{}] {} min={} full={:?} left out={aside:?}", w.title.chars().take(24).collect::<String>(), w.aumid, w.exe, w.minimized, wins::fullscreen(w.hwnd));
                 }
                 let t = Instant::now();
-                l.list();
+                l.list(false);
                 println!("second listing {:?}", t.elapsed());
             }
             "apps" => {
@@ -49,7 +49,7 @@ fn main() {
                     apps::taskbar_pins().into_iter().map(|p| p.id).chain(apps::installed().into_iter().rev().take(std::env::var("ICONS").ok().and_then(|n| n.parse().ok()).unwrap_or(24)).map(|a| a.id))
                 {
                     let t = Instant::now();
-                    println!("{id}: {:?} {:?}", apps::icon(&id, 64), t.elapsed());
+                    println!("{id}: {:?} {:?}", apps::icon(&id, 64, false), t.elapsed());
                 }
             }
             "audio" => {
@@ -63,11 +63,36 @@ fn main() {
                 let _tx = media::start(show("track"), show("players"));
                 wait(900);
             }
+            "usb-batteries" => println!("{:?}", usb_battery::read()),
+            "batteries" => {
+                let tx = net::start(std::sync::Arc::new(|n| {
+                    for d in n.devices.iter().filter(|d| d.connected || d.battery.is_some()) {
+                        println!("{} connected={}: {:?}", d.name, d.connected, d.battery);
+                    }
+                }));
+                let _ = tx.send(net::Cmd::WatchBatteries(true));
+                wait(3000);
+                let _ = tx.send(net::Cmd::WatchBatteries(false));
+            }
             "net" => {
                 let tx = net::start(show("net"));
                 let _ = tx.send(net::Cmd::Scan);
                 let _ = tx.send(net::Cmd::Devices);
                 wait(4000);
+            }
+            // Without their names, so that the answer can be shown to somebody else.
+            "devices" => {
+                let one = |d: &net::Bluetooth| println!("  connected: {}, battery: {:?}", d.connected, d.battery);
+                let t = Instant::now();
+                let list = std::sync::Arc::new(move |n: net::Net| {
+                    println!("{} devices after {:?}", n.devices.len(), t.elapsed());
+                    n.devices.iter().for_each(one);
+                });
+                let tx = net::start(list);
+                let _ = tx.send(net::Cmd::Devices);
+                wait(3000);
+                let _ = tx.send(net::Cmd::WatchBatteries(true));
+                wait(3000);
             }
             "power" => {
                 println!("{:?} {:?}", power::battery(), power::mode());
@@ -78,17 +103,18 @@ fn main() {
             }
             "stats" => {
                 let mut s = stats::Sampler::default();
-                s.sample(true, true);
-                s.top(5, false);
+                let ask = stats::Ask { disks: true, disk_activity: true, gpu: true, celsius: true, ..Default::default() };
+                s.sample(&ask);
+                s.top(5, stats::By::Cpu, &Default::default());
                 wait(500);
                 let t = Instant::now();
-                println!("{:?} in {:?}", s.sample(true, true), t.elapsed());
+                println!("{:?} in {:?}", s.sample(&ask), t.elapsed());
                 let t = Instant::now();
-                println!("{:#?} in {:?}", s.top(4, false), t.elapsed());
+                println!("{:#?} in {:?}", s.top(4, stats::By::Cpu, &Default::default()), t.elapsed());
             }
             "clip" => println!(
                 "{}",
-                match clipboard::read(0) {
+                match clipboard::read_changed(0, &mut 0) {
                     Some(clipboard::Clip::Text(t)) => format!("text, {} characters", t.chars().count()),
                     Some(clipboard::Clip::Files(f)) => format!("{} files", f.len()),
                     Some(clipboard::Clip::Image(p)) => format!("{p:?}"),
@@ -104,13 +130,40 @@ fn main() {
                 wait(2500);
             }
             "files" => {
-                for q in ["smooth", "zdj", "pdf"] {
-                    let t = Instant::now();
-                    let r = files::search(q, 8);
-                    println!("{q}: {:?} in {:?}", r.map(|v| v.len()), t.elapsed());
-                    let t = Instant::now();
-                    println!("  elsewhere: {} in {:?}", files::elsewhere(q, 8).len(), t.elapsed());
+                let t0 = Instant::now();
+                files::wake();
+                wait(100);
+                while {
+                    let s = files::stats();
+                    s.building || s.entries == 0
+                } {
+                    if t0.elapsed().as_secs() > 120 {
+                        println!("timeout waiting for initial index");
+                        break;
+                    }
+                    wait(200);
                 }
+                let s = files::stats();
+                println!(
+                    "ready in {:?}: {} drives, {} entries, {} unique names, {:.1} MB index",
+                    t0.elapsed(),
+                    s.drives,
+                    s.entries,
+                    s.unique_names,
+                    s.approx_bytes as f64 / (1024.0 * 1024.0)
+                );
+                for q in ["smooth", "pdf", "cargo toml", "discord", "flux"] {
+                    let t = Instant::now();
+                    let r = files::search(q, 8).unwrap_or_default();
+                    let sample = r.first().map(|h| h.path.as_str()).unwrap_or("-");
+                    println!("{q}: {} hits in {:?} (top: {sample})", r.len(), t.elapsed());
+                }
+                files::stop();
+            }
+            // Time to switch to Xbox mode and back.
+            "xbox" => {
+                wins::watch_xbox(show("xbox mode"));
+                wait(60000);
             }
             "tidy" => util::give_back(),
             // Time to look at the process from outside.
