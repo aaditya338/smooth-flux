@@ -1,12 +1,14 @@
 # Changes
 
-## Unreleased
+## 0.7.1
 
-- Flux Task Manager is now a separate application with its own installation and settings.
+- Smooth Flux now includes the Smooth 0.7.1 updates.
+- Check battery levels for supported wireless devices from the bar.
+- Follow Steam downloads and see song progress around the media pill.
+- Use glass switches and sliders, custom Spotlight search engines and animated usage rings.
+- Flux Task Manager is now a separate app with its own installation and settings.
 
-
-What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+For a new Windows 11 x64 installation, download smooth-flux-setup.exe. Existing Flux installations use smooth-flux.exe for updates. Both files are unsigned.
 
 ## 0.7.0
 

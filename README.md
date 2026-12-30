@@ -4,12 +4,12 @@ A Windows 11 shell with animated glass sliders, a pop-up volume mixer and live u
 
 ![Smooth taskbar over three wallpapers](docs/images/banner.webp)
 
-## Install Smooth Flux 0.7.0
+## Install Smooth Flux 0.7.1
 
 Windows 11 x64. The executable is unsigned.
 
 1. Disable **Start with Windows** in the old app and quit it. Run one taskbar replacement at a time.
-2. Open **smooth-flux-setup.exe**. Click **Install**.
+2. Open [smooth-flux-setup.exe](https://github.com/aaditya338/smooth-flux/releases/download/flux-0.7.1/smooth-flux-setup.exe). Click **Install**.
 3. Enable **Start with Windows** in Flux settings if desired.
 
 Flux installs to `%LOCALAPPDATA%\Programs\Smooth Flux` and stores data in `%LOCALAPPDATA%\Smooth Flux`. To reuse your layout, copy `config.toml` from `%LOCALAPPDATA%\Smooth` before first launch.
