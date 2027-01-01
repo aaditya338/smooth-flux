@@ -20,11 +20,17 @@ Fresh installations use the full Flux layout. On an existing setup, choose **Set
 
 The music pill shows progress in the album colour when the player supplies a duration. To change only this effect, open **Settings > Islands** and look for **How far the song is**.
 
+## Device batteries in the 0.8.0 development build
+
+Open **Settings > Device batteries** to place the pill, hide or rename devices, move them up the list, or set an alert threshold. An empty display name restores the device name. Alerts are off by default. The lightning icon indicates charging. Unavailable devices are hidden by default.
+
+Flux uses the [BatteryHub Rust library](https://github.com/ferloom/Wireless-Device-Battery-Monitor/tree/0b52cbf77a3dcf62255b8d557134c2c61e344070) by ferloom and contributors (GPL-3.0-or-later) in the existing app, with native readers for the G502 X PLUS, ROG Azoth and BlackShark V2 Pro as fallbacks. Building this version requires Rust 1.99 or newer. Device support and update frequency depend on the hardware. The panel requests readings every five seconds, normal polling defaults to 30 seconds, and idle polling slows to two minutes. Without a receiver the monitor waits for a hardware event, resume or panel open.
+
 ## Glass and device settings
 
 In **Settings > Appearance**, turn **Liquid glass controls** on or off to change switches and sliders. Drag **Tint** and release to apply the background tint.
 
-In **Settings > Bar**, use **Device batteries** to hide or position the battery pill. It appears when a supported device reports a level. Its gear opens Bar settings.
+In **Settings > Bar**, use **Device batteries** to hide or position the battery pill. It appears when a supported device reports a level. Its gear opens Device batteries in version 0.8.0.
 
 ## What’s new in 0.6.0
 

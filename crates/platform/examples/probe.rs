@@ -63,7 +63,7 @@ fn main() {
                 let _tx = media::start(show("track"), show("players"));
                 wait(900);
             }
-            "usb-batteries" => println!("{:?}", usb_battery::read()),
+            "usb-batteries" => println!("{:?}", usb_battery::read(false)),
             "batteries" => {
                 let tx = net::start(std::sync::Arc::new(|n| {
                     for d in n.devices.iter().filter(|d| d.connected || d.battery.is_some()) {

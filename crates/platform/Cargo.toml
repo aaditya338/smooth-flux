@@ -14,3 +14,4 @@ windows-core.workspace = true
 windows-collections.workspace = true
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 windows-future.workspace = true
+batteryhub = { git = "https://github.com/ferloom/Wireless-Device-Battery-Monitor.git", rev = "0b52cbf77a3dcf62255b8d557134c2c61e344070" }

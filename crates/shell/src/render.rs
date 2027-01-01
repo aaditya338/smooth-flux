@@ -529,6 +529,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
+            Some(("settings", "batteries")) => {
+                st.cfg.bar.put(Island::Batteries, Some(smooth_core::config::Zone::Middle));
+                st.net.devices.clear();
+                for (name, level, charging) in [("Wireless mouse", 62, false), ("Wireless keyboard", 89, true), ("Headset", 19, false)] {
+                    st.battery_ids.push(name.into());
+                    st.usb_batteries.push(os::usb_battery::Reading { via: "USB receiver".into(), key:name.into(), name:name.into(), level:Some(level), charging, status:"" });
+                }
+                What::Settings(Page::Batteries)
+            }
             Some(("settings", "pill")) => {
                 (st.cfg.pill.at_rest, st.cfg.pill.words) = (AtRest::Words, "Back at two".into());
                 st.bright = Some(70);
@@ -544,6 +553,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 let one = p.strip_suffix("-screen");
                 st.only = one.map(|_| st.displays[1].key.clone());
                 What::Settings(page(one.unwrap_or(p))?)
+            }
+            Some(("widget", "battery-history")) => {
+                let name = "Wireless mouse";
+                st.battery_device = Some(name.into());
+                st.usb_batteries.push(os::usb_battery::Reading { via: "USB receiver".into(), key:name.into(), name:name.into(), level:Some(60), charging:true, status:"" });
+                let now = os::util::now();
+                st.battery_history.insert(name.into(), (0..=288).map(|i| (now-300*(288-i), Some(if i<240 {90-(i/4) as u8} else {30+((i-240)*5/8) as u8}),i>=240)).collect());
+                What::Widget(Island::Batteries)
             }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("island", i)) => What::Island(island(i)?),

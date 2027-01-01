@@ -59,6 +59,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 pub enum Tick {
     DownloadEnd,
     UsbBatteries,
+    BatteryFrame,
     SteamFrame,
     Slider,
     Minute,
@@ -270,6 +271,7 @@ pub struct App {
     pub run: Run,
     pub link: Link,
     usb_reading: bool,
+    battery_scan: Option<Instant>,
     slider_clock: Sender<()>,
     slider_waiting: bool,
     pub slider_changed: bool,
@@ -451,6 +453,7 @@ impl App {
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
+        st.battery_history = store::load(&file("battery-history.json"));
         st.todos = store::load(&file(TODOS));
         st.own = store::load(&file(OWN));
         st.stash = store::load_with(&file(STASH), vault::unseal);
@@ -487,6 +490,7 @@ impl App {
             motion: Motion::default(),
             run,
             usb_reading: false,
+            battery_scan: None,
             slider_clock: jobs::slider_clock(&link),
             slider_waiting: false,
             slider_changed: false,
@@ -1066,13 +1070,28 @@ impl App {
             }
             Tick::Level => self.level(),
             Tick::UsbBatteries => {
-                if self.st.cfg.bar.zone(Island::Batteries).is_some() {
-                    self.after(Tick::UsbBatteries, 30_000);
+                let panel = matches!(self.panel(), Some(What::Widget(Island::Batteries) | What::Settings(Page::Batteries)));
+                if panel || self.st.cfg.bar.zone(Island::Batteries).is_some() {
+                    let seconds = self.st.cfg.batteries.seconds(panel, util::idle_seconds() >= 120);
+                    self.after(Tick::UsbBatteries, seconds * 1000);
                     if self.usb_reading { return; }
                     self.usb_reading = true;
                     let post = self.link.post(Msg::UsbBatteries);
-                    util::thread("USB batteries", move || post(smooth_platform::usb_battery::read()));
+                    let quick = self.battery_scan.is_some_and(|at| at.elapsed() < Duration::from_secs(120))
+                        && !self.st.usb_batteries.is_empty()
+                        && self.st.usb_batteries.iter().all(|r| r.key.starts_with("flux:"));
+                    if !quick { self.battery_scan = Some(Instant::now()); }
+                    util::thread("USB batteries", move || post(smooth_platform::usb_battery::read(quick)));
                 }
+            }
+            Tick::BatteryFrame => {
+                if self.st.battery_start.is_some_and(|t| t.elapsed().as_millis() < 320)
+                    && matches!(self.panel(), Some(What::Widget(Island::Batteries))) {
+                    self.after(Tick::BatteryFrame, 16);
+                } else {
+                    self.st.battery_start = None;
+                }
+                self.dirty |= topic::BLUETOOTH;
             }
             Tick::SteamFrame => {
                 self.dirty |= topic::STEAM;
@@ -1352,7 +1371,11 @@ impl App {
                 self.after(Tick::Display, 400);
             }
             Ev::Display => self.after(Tick::Display, 400),
-            Ev::Plugged => self.after(Tick::Drives, 500),
+            Ev::Plugged => {
+                self.after(Tick::Drives, 500);
+                self.battery_scan = None;
+                self.after(Tick::UsbBatteries, 1000);
+            }
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
@@ -1487,8 +1510,72 @@ impl App {
             30_000
         }
     }
+    fn record_batteries(&mut self, usb: bool) {
+        let now = util::now();
+        let st = &mut self.st;
+        if st.cfg.bar.zone(Island::Batteries).is_none() { return; }
+        let readings: Vec<_> = bar::devices(st, false).into_iter().filter(|d|
+            st.usb_batteries.iter().any(|r| r.key == d.key && (r.level.is_some() || r.charging)) == usb
+        ).filter(|d| d.level.is_some() || d.charging).map(|d| (d.key.to_owned(), if d.estimated() { None } else { d.level }, d.charging)).collect();
+        if !usb && readings.is_empty() { return; }
+        let h = &mut st.battery_history;
+        let mut changed = false;
+        h.retain(|_, samples| {
+            let len = samples.len();
+            samples.retain(|&(t, v, _)| t >= now - 604800 && t <= now && v.is_none_or(|level| level <= 100));
+            changed |= samples.len() != len;
+            !samples.is_empty()
+        });
+        for (key, level, charging) in readings {
+            let samples = h.entry(key).or_default();
+            if samples.last().is_some_and(|&(t,v,c)| now-t < 300 && v == level && c == charging) { continue; }
+            samples.push((now, level, charging));
+            samples.drain(..samples.len().saturating_sub(4096));
+            changed = true;
+        }
+        if changed {
+            let path = file("battery-history.json");
+            if self.writer.save(path.clone(), h).is_err() { self.link.send(Msg::NotSaved(path)); }
+            self.dirty |= topic::BLUETOOTH;
+        }
+    }
+
+    fn battery_changed(&mut self) {
+        let can_notify = self.st.cfg.batteries.warn_at > 0 && !self.game && !self.quiet();
+        let st = &mut self.st;
+        let prefs = &st.cfg.batteries;
+        let mut low = Vec::new();
+        let mut alerts = Vec::new();
+        let mut keys = Vec::new();
+        for d in bar::devices(st, true) {
+            if !st.battery_ids.iter().any(|key| key == d.key) { keys.push(d.key.to_owned()); }
+            if let Some(level) = d.level {
+                if prefs.warn_at > 0 && level <= prefs.warn_at && !d.charging && !prefs.hidden.iter().any(|k| k == d.key) {
+                    if !st.low_batteries.iter().any(|k| k == d.key) {
+                        alerts.push(format!("{}  {level}%", d.name));
+                    }
+                    low.push(d.key.to_owned());
+                }
+            }
+        }
+        for key in keys {
+            let id = st.battery_ids.len();
+            st.drafts.insert(Field::BatteryName(id), TextBox::new(prefs.aliases.get(&key).map_or("", String::as_str)));
+            st.battery_ids.push(key);
+        }
+        if can_notify && !alerts.is_empty() && st.cfg.bar.zone(Island::Batteries).is_some() {
+            let what = alerts.join(" / ");
+            st.hint = Some(Hint { glyph: g::BATTERY[1], what, how: "Low battery", until: Instant::now() + Duration::from_secs(4) });
+            self.dirty |= topic::PILL;
+        }
+        st.low_batteries = low;
+        self.dirty |= topic::BLUETOOTH;
+    }
+
     /// One has connected or left, or may have. See to it after `ms`.
     fn device_came(&mut self, ms: u64) {
+        self.battery_scan = None;
+        self.after(Tick::UsbBatteries, ms);
         (self.devices.next, self.devices.fresh) = (Instant::now() + Duration::from_millis(ms), true);
         self.cancel(Tick::Devices);
         self.look_at_devices();
@@ -1764,9 +1851,15 @@ impl App {
             }
             Msg::UsbBatteries(rows) => {
                 self.usb_reading = false;
-                if st.cfg.bar.zone(Island::Batteries).is_some() && st.usb_batteries != rows {
+                let empty = rows.is_empty();
+                if st.usb_batteries != rows {
                     st.usb_batteries = rows;
-                    self.dirty |= topic::BLUETOOTH;
+                    self.battery_changed();
+                }
+                self.record_batteries(true);
+                // With no receiver, wait for a device change, panel open or resume.
+                if empty && self.battery_scan.is_some() && !matches!(self.panel(), Some(What::Widget(Island::Batteries) | What::Settings(Page::Batteries))) {
+                    self.cancel(Tick::UsbBatteries);
                 }
             }
             // One connection is reported many times.
@@ -1777,7 +1870,14 @@ impl App {
                 }
             }
             Msg::Net(n) => {
+                let changed = st.net.devices != n.devices || st.net.bluetooth != n.bluetooth;
                 self.dirty |= apply_network(&mut st.net, n);
+                self.record_batteries(false);
+                if changed {
+                    self.battery_scan = None;
+                    self.battery_changed();
+                    self.after(Tick::UsbBatteries, 1500);
+                }
             }
             Msg::Screens(v) => {
                 if !matches!(&self.grab, crate::input::Grab::Slide(Slide::Brightness(_), ..)) {
@@ -2997,7 +3097,11 @@ impl App {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
-            What::Settings(_) => {
+            What::Settings(p) => {
+                if *p == Page::Batteries {
+                    self.after(Tick::UsbBatteries, 0);
+                    self.battery_changed();
+                }
                 self.st.drafts.remove(&Field::Find);
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github)] {
@@ -3809,12 +3913,21 @@ impl App {
             self.st.traffic.clear();
             self.later(Tick::Stats, 0);
         }
+        if was.batteries != now.batteries {
+            self.battery_changed();
+            if was.batteries.interval != now.batteries.interval { self.after(Tick::UsbBatteries, 0); }
+        }
         if was.bar.zone(Island::Batteries).is_some() != now.bar.zone(Island::Batteries).is_some() {
             self.cancel(Tick::UsbBatteries);
             if now.bar.zone(Island::Batteries).is_some() {
                 self.after(Tick::UsbBatteries, 0);
             }
-            self.st.usb_batteries.clear();
+            self.battery_scan = None;
+            if !matches!(self.panel(), Some(What::Settings(Page::Batteries))) {
+                self.st.usb_batteries.clear();
+            } else {
+                self.after(Tick::UsbBatteries, 0);
+            }
             let _ = self.to.net.send(net::Cmd::WatchBatteries(self.devices.watched || now.bar.zone(Island::Batteries).is_some()));
         }
         let shows = |c: &Config, i| c.bar.zone(i).map(|_| (c.bar.disk, c.bar.gpu, c.bar.card.clone()));

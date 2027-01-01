@@ -136,6 +136,7 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Batteries,
     /// What the islands are and show.
     Islands,
     /// Their icons on the bar, their windows and the switching between them.
@@ -151,8 +152,8 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 14] =
-        [Page::General, Page::Look, Page::Bar, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 15] =
+        [Page::General, Page::Look, Page::Bar, Page::Batteries, Page::Islands, Page::Apps, Page::Home, Page::Quick, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -168,6 +169,7 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
+    BatteryName(usize),
     FolderName,
     Todo,
     Agenda,
@@ -242,6 +244,8 @@ impl Act {
 pub enum Act {
     None,
     Open(What),
+    BatteryDetail(Option<String>),
+    BatteryWeek(bool),
     Toggle(What),
     Close,
     App(String),
@@ -711,7 +715,13 @@ pub struct State {
     pub slider_position: smooth_motion::Animated,
     pub slider_velocity: f32,
     pub slider_time: Instant,
-    pub usb_batteries: Vec<(String, u8)>,
+    pub battery_device: Option<String>,
+    pub battery_start: Option<std::time::Instant>,
+    pub battery_week: bool,
+    pub battery_history: std::collections::BTreeMap<String, Vec<(i64, Option<u8>, bool)>>,
+    pub usb_batteries: Vec<smooth_platform::usb_battery::Reading>,
+    pub battery_ids: Vec<String>,
+    pub low_batteries: Vec<String>,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
     /// Not 0 while Windows saves energy, see `Ev::Saver`.
@@ -945,7 +955,13 @@ impl State {
             slider_position: smooth_motion::Animated::new(0.0),
             slider_velocity: 0.0,
             slider_time: Instant::now(),
+            battery_device: None,
+            battery_start: None,
+            battery_week: false,
+            battery_history: Default::default(),
             usb_batteries: Vec::new(),
+            battery_ids: Vec::new(),
+            low_batteries: Vec::new(),
             net: Default::default(),
             battery: None,
             saver: 0,

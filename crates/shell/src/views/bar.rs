@@ -304,13 +304,60 @@ pub fn warning(c: &Palette) -> Color {
     smooth_core::color::rgb(if c.dark { 0xe4bb84 } else { 0x8a4900 })
 }
 
+pub struct BatteryRow<'a> {
+    pub key: &'a str,
+    pub original: &'a str,
+    pub name: &'a str,
+    pub level: Option<u8>,
+    pub charging: bool,
+    pub status: &'static str,
+}
+
+impl BatteryRow<'_> {
+    // G502 X PLUS reports a sudden capacity jump on cable insertion.
+    pub fn estimated(&self) -> bool {
+        self.charging && self.key == "flux:logitech" && self.original.to_ascii_uppercase().contains("G502 X PLUS")
+    }
+
+    pub fn percentage(&self, level: u8) -> String {
+        if self.estimated() { format!("\u{2248}{level}%") } else { format!("{level}%") }
+    }
+}
+
+#[test]
+fn mouse_keeps_its_percentage_while_charging() {
+    let mut d = BatteryRow { key: "flux:logitech", original: "Logitech G502 X PLUS", name: "Mouse", level: Some(57), charging: true, status: "" };
+    assert_eq!(d.percentage(57), "\u{2248}57%");
+    d.charging = false;
+    assert_eq!(d.percentage(57), "57%");
+}
+
+pub fn devices(st: &State, settings: bool) -> Vec<BatteryRow<'_>> {
+    let prefs = &st.cfg.batteries;
+    let mut rows = Vec::new();
+    let mut add = |key, name, level: Option<u8>, charging: bool, status| {
+        if !settings && ((!prefs.show_offline && level.is_none() && !charging) || prefs.hidden.iter().any(|k| k == key)) { return; }
+        rows.push(BatteryRow { key, original: name, name: prefs.aliases.get(key).map_or(name, String::as_str), level, charging, status });
+    };
+    for d in &st.usb_batteries {
+        let fallback = || st.net.devices.iter().find(|b| b.connected && st.net.bluetooth == Some(true) && b.name.eq_ignore_ascii_case(&d.name))
+            .and_then(|b| b.battery).filter(|v| *v <= 100);
+        add(d.key.as_str(), d.name.as_str(), if d.charging { d.level } else { d.level.or_else(fallback) }, d.charging, d.status);
+    }
+    for d in &st.net.devices {
+        if st.usb_batteries.iter().any(|r| r.name.eq_ignore_ascii_case(&d.name)) { continue; }
+        let connected = d.connected && st.net.bluetooth == Some(true);
+        let level = d.battery.filter(|v| connected && *v <= 100);
+        if d.battery.is_some() {
+            add(&d.id, &d.name, level, false, if connected { "" } else { "Disconnected" });
+        }
+    }
+    rows.sort_by_key(|r| prefs.order.iter().position(|k| k == r.key).unwrap_or(usize::MAX));
+    rows
+}
+
 pub fn battery_rows(st: &State) -> impl Iterator<Item = (&str, u8)> {
-    let usb = st.usb_batteries.iter().map(|(name, level)| (name.as_str(), *level));
-    let bluetooth = st.net.devices.iter()
-        .filter(|d| d.connected && st.net.bluetooth == Some(true))
-        .filter(|d| !st.usb_batteries.iter().any(|(name, _)| name.eq_ignore_ascii_case(&d.name)))
-        .filter_map(|d| Some((d.name.as_str(), d.battery?)));
-    usb.chain(bluetooth)
+    devices(st, false).into_iter().filter_map(|d| Some((d.name, d.level?)))
 }
 
 /// 0–1, also of nothing.
@@ -869,11 +916,22 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Batteries => {
             let mut shown = 0;
-            for (name, level) in battery_rows(st).take(3) {
+            let devices = devices(st, false);
+            for d in devices.iter().take(3) {
                 if shown > 0 { f.gap(11.0); }
-                f.icon(super::quick::bluetooth_glyph(name), 15.0, c.dim);
+                let start = f.x;
+                f.icon(super::quick::bluetooth_glyph(d.original), 15.0, c.dim);
+                if d.charging { f.icon(g::BOLT, 12.0, c.good); }
                 f.gap(4.0);
-                f.sized(&format!("{level}%"), "88%", 12.5, 600, if level <= 20 { warning(&c) } else { c.text });
+                if let Some(level) = d.level {
+                    f.sized(&d.percentage(level), if d.estimated() { "\u{2248}100%" } else { "100%" }, 12.5, 600, if d.charging { c.good } else if level <= 20 { warning(&c) } else { c.text });
+                } else if d.charging { f.text("Charging", 12.5, 600, c.good); } else { f.text("--", 12.5, 600, c.dim); }
+                let r = f.since(start, 3.0);
+                if let Some(ui) = &mut f.ui {
+                    let s = ui.spot(r, d.name, 12.0, Act::BatteryDetail(Some(d.key.into())));
+                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.tip = Some(d.name.into());
+                }
                 shown += 1;
             }
             if shown == 0 {
@@ -881,7 +939,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(4.0);
                 f.text("—", 12.5, 600, c.dim);
             }
-            let count = battery_rows(st).count();
+            let count = devices.len();
             if count > shown {
                 f.gap(7.0);
                 f.text(&format!("+{}", count - shown), 12.0, 400, c.dim);

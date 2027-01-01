@@ -12,6 +12,8 @@ use smooth_platform::media::{Button, Cmd, Player};
 use smooth_platform::stats::{By, Gpu};
 use smooth_platform::wins::Win;
 
+mod history;
+
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
@@ -38,7 +40,8 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             (n.min(most) as f32 * 236.0 + 20.0, (n.div_ceil(most) as f32 * 176.0 + 20.0 + keys).min(max))
         }
         What::Widget(i) => match i {
-            Island::Batteries => (378.0, (70.0 + 39.0 * battery_rows(st).count().clamp(2, 8) as f32).min(max)),
+            Island::Batteries if st.battery_device.is_some() => (378.0, 350.0_f32.min(max)),
+            Island::Batteries => (378.0, (70.0 + 39.0 * devices(st, false).len().clamp(2, 8) as f32).min(max)),
             Island::Steam => (308.0, 122.0),
             Island::Memory | Island::Cpu => (340.0, PAD * 2.0 + 30.0 + 92.0 + 34.0 + TOP as f32 * 38.0),
             Island::Gpu => (340.0, (PAD * 2.0 + 30.0 + 92.0 + CARD + st.stats.gpus.len().saturating_sub(1) as f32 * LINE + 34.0 + TOP as f32 * 38.0).min(max)),
@@ -162,12 +165,13 @@ pub fn draw(ui: &mut Ui, w: &What) {
             ui.button(a.cut_top(34.0), None, tr("Free up space"), Kind::Normal, Act::Url("ms-settings:storagesense".into()));
         }
         Island::Batteries => {
+            if let Some(key) = st.battery_device.as_deref() { return history::draw(ui, a, key); }
             let gear = rect(a.right() - 26.0, a.y - 3.0, 30.0, 30.0);
             title(ui, &mut a, "Device batteries", "");
-            ui.icon_button(gear, g::SETTINGS, "Device batteries", Act::Open(What::Settings(Page::Bar)));
+            ui.icon_button(gear, g::SETTINGS, "Device batteries", Act::Open(What::Settings(Page::Batteries)));
             ui.p.fill(a.cut_top(1.0), 0.0, c.track);
             a.cut_top(3.0);
-            let count = battery_rows(st).count();
+            let count = devices(st, false).len();
             if count == 0 {
                 ui.empty(a, g::BLUETOOTH, "No battery readings", "Connect a USB or Bluetooth device with battery reporting");
             } else {
@@ -771,12 +775,21 @@ pub fn body(ui: &mut Ui, w: &What) {
     let mut a = ui.p.area();
     if *w == What::Widget(Island::Batteries) {
         let c = ui.c;
-        for (name, level) in battery_rows(st) {
+        for d in devices(st, false) {
+            let name = d.name;
             let mut row = a.cut_top(39.0);
-            ui.p.icon(super::quick::bluetooth_glyph(name), row.cut_left(26.0), 17.0, c.dim);
+            ui.spot(row, name, 10.0, Act::BatteryDetail(Some(d.key.into())));
+            ui.p.icon(g::RIGHT, row.cut_right(16.0), 11.0, c.dim);
+            ui.p.icon(super::quick::bluetooth_glyph(d.original), row.cut_left(26.0), 17.0, c.dim);
+            if d.charging { ui.p.icon(g::BOLT, row.cut_left(14.0), 13.0, c.good); }
             row.cut_left(5.0);
-            let col = if level <= 20 { warning(&c) } else { c.text };
-            ui.right(&format!("{level}%"), row.cut_right(46.0), 13.0, 600, col);
+            let Some(level) = d.level else {
+                ui.right(if d.status.is_empty() { "Unavailable" } else { d.status }, row.cut_right(if d.charging { 72.0 } else { 128.0 }), 12.0, 500, if d.charging { c.good } else { c.dim });
+                ui.text(name, row, 13.0, 400, c.text);
+                continue;
+            };
+            let col = if d.charging { c.good } else if level <= 20 { warning(&c) } else { c.text };
+            ui.right(&d.percentage(level), row.cut_right(if d.estimated() { 56.0 } else { 46.0 }), 13.0, 600, col);
             let rail = row.cut_right(88.0).center(88.0, 4.0);
             ui.p.fill(rail, 2.0, c.track);
             let fraction = level as f32 / 100.0;

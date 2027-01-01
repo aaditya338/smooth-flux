@@ -328,6 +328,7 @@ pub struct Config {
     pub switcher: Switcher,
     pub quick: QuickCfg,
     pub status: Status,
+    pub batteries: BatterySettings,
     pub pill: PillCfg,
     pub home: Home,
     pub weather: WeatherCfg,
@@ -1229,6 +1230,23 @@ impl Default for QuickCfg {
         }
     }
 }
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BatterySettings {
+    pub aliases: BTreeMap<String, String>,
+    pub hidden: Vec<String>,
+    pub order: Vec<String>,
+    pub show_offline: bool,
+    pub warn_at: u8,
+    pub interval: u64,
+}
+
+impl BatterySettings {
+    pub fn seconds(&self, panel: bool, idle: bool) -> u64 {
+        if panel { 5 } else if idle { 120 } else if matches!(self.interval, 15 | 60 | 120) { self.interval } else { 30 }
+    }
+}
+
 impl Default for Status {
     fn default() -> Self {
         Self {
@@ -1404,6 +1422,7 @@ impl Config {
             switcher: section(&t, "switcher"),
             quick: section(&t, "quick"),
             status: section(&t, "status"),
+            batteries: section(&t, "batteries"),
             pill: section(&t, "pill"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
@@ -1671,6 +1690,20 @@ mod tests {
         upgraded.save(&file).unwrap();
         assert_eq!(Config::load(&file), upgraded);
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn battery_refresh_and_preferences() {
+        let mut cfg = Config::default();
+        let b = &mut cfg.batteries;
+        assert_eq!(b.seconds(false, false), 30);
+        b.interval = 15;
+        b.aliases.insert("mouse".into(), "Desk".into());
+        b.hidden.push("keyboard".into());
+        b.order.push("mouse".into());
+        b.warn_at = 20;
+        assert_eq!((b.seconds(true, true), b.seconds(false, true), b.seconds(false, false)), (5,120,15));
+        assert_eq!(Config::parse(&cfg.text().unwrap()).batteries, cfg.batteries);
     }
 
     #[test]

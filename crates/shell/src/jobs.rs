@@ -54,7 +54,7 @@ pub enum Msg {
     Songs(String, Option<Vec<Song>>),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
-    UsbBatteries(Vec<(String, u8)>),
+    UsbBatteries(Vec<smooth_platform::usb_battery::Reading>),
     /// A key has changed the brightness, or could do no more.
     Brightness(u8),
     Net(os::net::Net),

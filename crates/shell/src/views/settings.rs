@@ -25,6 +25,7 @@ fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Batteries => (g::BATTERY[7], "Device batteries"),
         Page::Bar => (g::BAR, tr("Bar")),
         Page::Islands => (g::ISLANDS, tr("Islands")),
         Page::Apps => (g::APPS, tr("Apps and windows")),
@@ -366,6 +367,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.saving",
             "look.album_colour",
         ],
+        Page::Batteries => &["batteries.interval", "batteries.show_offline", "batteries.warn_at", "batteries.order"],
         Page::Bar => &[
             "bar.edge",
             "bar.all_screens",
@@ -512,6 +514,7 @@ fn page_rows(l: &mut List, p: Page) {
         Page::General => general(l),
         Page::Look => look(l),
         Page::Bar => bar(l),
+        Page::Batteries => battery_settings(l),
         Page::Islands => islands(l),
         Page::Apps => apps(l),
         Page::Home => home(l),
@@ -686,6 +689,43 @@ fn island_position(l: &mut List, i: Island) {
             let sub = l.room(i);
             l.pick(island_name(i), sub, &places)
         }
+    }
+}
+
+fn battery_settings(l: &mut List) {
+    let st = l.ui.st;
+    let cfg = &st.cfg.batteries;
+    island_position(l, Island::Batteries);
+    l.pick("Refresh interval", "5 seconds while open, 2 minutes when idle",
+        picks!(cfg.interval, batteries.interval; "15 s" => 15, "30 s" => 0, "60 s" => 60, "2 min" => 120));
+    l.pick("Low battery alert", "Show a reminder in the pill",
+        picks!(cfg.warn_at, batteries.warn_at; tr("Off") => 0, "10%" => 10, "20%" => 20, "30%" => 30));
+    l.toggle("Show unavailable devices", "Never show a previous percentage", cfg.show_offline, |c| c.batteries.show_offline ^= true);
+    let rows = super::bar::devices(st, true);
+    if rows.is_empty() {
+        l.note("Connect a supported wireless device to manage it here.");
+    }
+    for (index, d) in rows.iter().enumerate() {
+        let Some(id) = st.battery_ids.iter().position(|key| key == d.key) else { continue };
+        let key = d.key.to_owned();
+        let visible = !cfg.hidden.contains(&key);
+        let status = match d.level {
+            Some(level) => format!("{}{}", d.percentage(level), if d.charging { " - Charging" } else { "" }),
+            None if d.status.is_empty() => "Unavailable".into(),
+            None => d.status.into(),
+        };
+        l.switch(d.name, &status, visible, Act::Set(Rc::new(move |c| {
+            c.batteries.hidden.retain(|k| k != &key);
+            if visible { c.batteries.hidden.push(key.clone()); }
+        })));
+        l.field("Display name", "", Field::BatteryName(id), d.original);
+        if index > 0 {
+            let mut order: Vec<_> = rows.iter().map(|r| r.key.to_owned()).collect();
+            order.swap(index, index - 1);
+            order.extend(cfg.order.iter().filter(|k| !rows.iter().any(|r| r.key == k.as_str())).cloned());
+            l.button("Pill order", "", "Move up", Act::Set(Rc::new(move |c| c.batteries.order.clone_from(&order))));
+        }
+        l.a.cut_top(8.0);
     }
 }
 
@@ -1448,6 +1488,8 @@ mod tests {
             "general.name",
             "general.welcomed",
             "games.exes",
+            "batteries.hidden",
+            "batteries.aliases",
             "bar.pins",
             "bar.start_pins",
             "bar.hidden_apps",

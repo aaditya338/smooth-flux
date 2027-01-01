@@ -366,11 +366,16 @@ mod tests {
         assert_eq!(bar::battery_rows(&st).next().unwrap().1, 0);
         st.net.bluetooth = Some(false);
         assert_eq!(bar::battery_rows(&st).count(), 0);
-        st.usb_batteries.push(("ROG AZOTH".into(), 100));
+        st.usb_batteries.push(smooth_platform::usb_battery::Reading { via: "USB receiver".into(), key: "azoth".into(), name: "ROG AZOTH".into(), level: Some(100), charging: false, status: "" });
         assert_eq!(bar::battery_rows(&st).next(), Some(("ROG AZOTH", 100)));
         st.net.bluetooth = Some(true);
         st.net.devices[1].name = "ROG Azoth".into();
         assert_eq!(bar::battery_rows(&st).count(), 1);
+        st.cfg.batteries.aliases.insert("azoth".into(), "Desk".into());
+        assert_eq!(bar::battery_rows(&st).next(), Some(("Desk", 100)));
+        st.cfg.batteries.hidden.push("azoth".into());
+        assert_eq!(bar::battery_rows(&st).count(), 0);
+        assert!(bar::devices(&st, true).iter().any(|d| d.key == "azoth"));
     }
 
     #[test]

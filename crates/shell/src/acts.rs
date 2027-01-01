@@ -94,6 +94,13 @@ impl App {
             self.at_desks(|| desks::go(to - now));
         }
     }
+    fn animate_history(&mut self) {
+        if self.st.battery_device.is_some() && self.st.moves() && !self.st.saving() {
+            self.st.battery_start = Some(std::time::Instant::now());
+            self.after(Tick::BatteryFrame, 16);
+        }
+    }
+
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
         let chosen = at.slot == Slot::Menu;
@@ -136,7 +143,26 @@ impl App {
                 self.close(false);
                 taskbar::open_start();
             }
+            Act::BatteryDetail(key) => {
+                let w = What::Widget(Island::Batteries);
+                let same = self.st.battery_device == key;
+                self.st.battery_device = key;
+                self.st.battery_week = false;
+                self.animate_history();
+                if !self.is_open(&w, at.monitor) || self.soft {
+                    self.open(w, Some(at.monitor), None);
+                } else if same && at.slot == Slot::Bar(Island::Batteries) {
+                    self.close(true);
+                }
+                self.dirty |= topic::BLUETOOTH;
+            }
+            Act::BatteryWeek(week) => {
+                self.st.battery_week = week;
+                self.animate_history();
+                self.dirty |= topic::BLUETOOTH;
+            }
             Act::Toggle(w) => {
+                if w == What::Widget(Island::Batteries) { self.st.battery_device = None; }
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
@@ -1061,7 +1087,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
+            Field::BatteryName(_) | Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -1075,6 +1101,14 @@ impl App {
                 }
             }
             Field::Name => self.set(|c| c.general.name = t),
+            Field::BatteryName(i) => {
+                if let Some(key) = self.st.battery_ids.get(i).cloned() {
+                    self.set(|c| {
+                        if t.is_empty() { c.batteries.aliases.remove(&key); }
+                        else { c.batteries.aliases.insert(key, t.chars().take(40).collect()); }
+                    });
+                }
+            }
             Field::Words => self.set(|c| c.pill.words = t),
             Field::Engine => {
                 let own = if t.is_empty() || t.contains("://") { t } else { format!("https://{t}") };
