@@ -4,12 +4,12 @@ A Windows 11 shell with animated glass sliders, a pop-up volume mixer and live u
 
 ![Smooth taskbar over three wallpapers](docs/images/banner.webp)
 
-## Install Smooth Flux 0.7.4
+## Install Smooth Flux 0.8.0
 
 Windows 11 x64. The executable is unsigned.
 
 1. Disable **Start with Windows** in the old app and quit it. Run one taskbar replacement at a time.
-2. Open [smooth-flux-setup.exe](https://github.com/aaditya338/smooth-flux/releases/download/flux-0.7.4/smooth-flux-setup.exe). Click **Install**.
+2. Open [smooth-flux-setup.exe](https://github.com/aaditya338/smooth-flux/releases/download/flux-0.8.0/smooth-flux-setup.exe). Click **Install**.
 3. Enable **Start with Windows** in Flux settings if desired.
 
 Flux installs to `%LOCALAPPDATA%\Programs\Smooth Flux` and stores data in `%LOCALAPPDATA%\Smooth Flux`. To reuse your layout, copy `config.toml` from `%LOCALAPPDATA%\Smooth` before first launch.
@@ -20,7 +20,7 @@ Fresh installations use the full Flux layout. On an existing setup, choose **Set
 
 The music pill shows progress in the album colour when the player supplies a duration. To change only this effect, open **Settings > Islands** and look for **How far the song is**.
 
-## Device batteries in the 0.8.0 development build
+## Device batteries in 0.8.0
 
 Open **Settings > Device batteries** to place the pill, hide or rename devices, move them up the list, or set an alert threshold. An empty display name restores the device name. Alerts are off by default. The lightning icon indicates charging. Unavailable devices are hidden by default.
 

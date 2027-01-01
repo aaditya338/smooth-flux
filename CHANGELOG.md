@@ -1,5 +1,13 @@
 # Changes
 
+## 0.8.0
+
+- Click a device in the battery pill to see 24-hour and 7-day history stored locally.
+- Manage device visibility, names, order and low-battery alerts in Settings > Device batteries.
+- Add BatteryHub support alongside native Logitech, ROG Azoth and BlackShark readers. A green bolt indicates charging. G502 X PLUS charging estimates are marked ≈ and excluded from the graph.
+
+For Windows 11 x64, download smooth-flux-setup.exe to install. The built-in updater uses smooth-flux.exe. Both files are unsigned.
+
 ## 0.7.4
 
 - Fix sustained CPU use after two minutes of inactivity when Spotlight cannot unload every drive index.

@@ -7,7 +7,7 @@ fn main() {
     }
     if cfg!(feature = "setup") {
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-        println!("cargo:rustc-env=FLUX_BIN_DIR={}", out.ancestors().nth(3).unwrap().display());
+        println!("cargo:rustc-env=FLUX_BIN_DIR={}", out.ancestors().find(|p| p.ends_with("build")).unwrap().parent().unwrap().display());
     }
     for (binary, icon, description) in programs {
         let mut r = winresource::WindowsResource::new();
