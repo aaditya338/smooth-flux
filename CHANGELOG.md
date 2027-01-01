@@ -1,5 +1,12 @@
 # Changes
 
+## 0.8.1
+
+- Start Flux at sign-in without an added delay when **Start with Windows** is enabled. The per-user scheduled task runs on battery power too.
+- Keep the standard Windows startup entry as a fallback. Upgrading preserves your preference. Turning off **Start with Windows** or uninstalling Flux removes the task.
+
+For Windows 11 x64, download smooth-flux-setup.exe to install. The built-in updater uses smooth-flux.exe. Both files are unsigned.
+
 ## 0.8.0
 
 - Click a device in the battery pill to see 24-hour and 7-day history stored locally.

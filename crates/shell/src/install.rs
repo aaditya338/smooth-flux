@@ -47,14 +47,77 @@ pub fn mend_autostart() {
         let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" --startup", exe().display()));
     }
 }
+// Keep the Run entry authoritative so Task Manager can disable both launch paths.
+fn fast_sign_in(path: Option<&Path>) {
+    let Some(user) = std::env::var_os("USERNAME") else { return };
+    let name = format!("{APP} - Fast sign-in ({})", user.to_string_lossy());
+    unsafe {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() { return; }
+        let result = sign_in_task(&name, path);
+        windows::Win32::System::Com::CoUninitialize();
+        if let Err(e) = result {
+            eprintln!("Fast sign-in unavailable: {e}");
+        }
+    }
+}
+
+fn sign_in_task(name: &str, path: Option<&Path>) -> Done {
+    use windows::core::{BSTR, Interface};
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::System::TaskScheduler::*;
+    use windows::Win32::System::Variant::VARIANT;
+    let empty = VARIANT::default();
+    let name = BSTR::from(name);
+    unsafe {
+        let service: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_INPROC_SERVER)?;
+        service.Connect(&empty, &empty, &empty, &empty)?;
+        let root = service.GetFolder(&BSTR::from("\\"))?;
+        let Some(path) = path else {
+            return root.DeleteTask(&name, 0);
+        };
+        let sid = BSTR::from(util::own_sid().ok_or_else(|| wrong("Missing user SID"))?.as_str());
+        let task = service.NewTask(0)?;
+        let principal = task.Principal()?;
+        principal.SetUserId(&sid)?;
+        principal.SetLogonType(TASK_LOGON_INTERACTIVE_TOKEN)?;
+        let trigger: ILogonTrigger = task.Triggers()?.Create(TASK_TRIGGER_LOGON)?.cast()?;
+        trigger.SetUserId(&sid)?;
+        let settings = task.Settings()?;
+        settings.SetDisallowStartIfOnBatteries(false.into())?;
+        settings.SetStopIfGoingOnBatteries(false.into())?;
+        settings.SetExecutionTimeLimit(&BSTR::from("PT0S"))?;
+        let action: IExecAction = task.Actions()?.Create(TASK_ACTION_EXEC)?.cast()?;
+        action.SetPath(&BSTR::from(path.to_string_lossy().as_ref()))?;
+        action.SetArguments(&BSTR::from("--startup"))?;
+        root.RegisterTaskDefinition(&name, &task, TASK_CREATE_OR_UPDATE.0, &empty, &empty, TASK_LOGON_INTERACTIVE_TOKEN, &empty)?;
+        Ok(())
+    }
+}
+
+#[test]
+#[ignore = "creates and removes a temporary Windows sign-in task"]
+fn fast_sign_in_lifecycle() {
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap() };
+    let name = format!("Smooth Flux test {}", std::process::id());
+    let path = home().join(smooth_core::release::FILE);
+    sign_in_task(&name, Some(&path)).unwrap();
+    let update = sign_in_task(&name, Some(&path));
+    sign_in_task(&name, None).unwrap();
+    update.unwrap();
+    unsafe { windows::Win32::System::Com::CoUninitialize() };
+}
+
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
-        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" --startup", exe().display()))
+        let path = exe();
+        util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\" --startup", path.display()))?;
+        fast_sign_in(Some(&path));
     } else {
         util::reg_delete(HKEY_CURRENT_USER, RUN, APP);
-        Ok(())
+        fast_sign_in(None);
     }
+    Ok(())
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
@@ -118,6 +181,9 @@ pub fn install() -> Done {
         if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some() {
             util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{path}\" --startup"))?;
         }
+        if autostart() {
+            fast_sign_in(Some(&to));
+        }
         let spawn = |flags: u32| Command::new(&to).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(flags).spawn();
         let base = CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0;
         spawn(base | CREATE_BREAKAWAY_FROM_JOB.0).or_else(|_| spawn(base)).map_err(wrong)?;
@@ -130,6 +196,9 @@ pub fn refresh() {
     let to = home().join(smooth_core::release::FILE);
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
+    }
+    if autostart() && util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").as_deref() != Some(env!("CARGO_PKG_VERSION")) {
+        fast_sign_in(Some(&to));
     }
     let size = to.metadata().map(|m| m.len() / 1024).unwrap_or(0) as u32;
     let _ = util::reg_set_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion", env!("CARGO_PKG_VERSION"));
