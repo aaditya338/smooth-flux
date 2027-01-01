@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.4
+
+- Fix sustained CPU use after two minutes of inactivity when Spotlight cannot unload every drive index.
+- Reload sleeping indexes on the next file search even when another drive stays active.
+
+For Windows 11 x64, download smooth-flux-setup.exe to install. The built-in updater uses smooth-flux.exe. Both files are unsigned.
+
 ## 0.7.3
 
 - New installs start with the Flux layout, dark live glass, blue accent, relaxed spring motion and 114% scale.

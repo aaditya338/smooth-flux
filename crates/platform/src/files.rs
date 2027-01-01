@@ -122,6 +122,23 @@ struct Shared {
     wake_requested: bool,
 }
 
+impl Shared {
+    fn used(&mut self) -> bool {
+        self.last_used = Instant::now();
+        // A drive without a journal may stay resident while other drives sleep.
+        if !self.awake || self.drives.iter().any(|d| d.can_sleep && d.has_cache && d.index.is_none() && !d.loading && !d.building) {
+            self.wake_requested = true;
+        }
+        self.wake_requested
+    }
+
+    fn unload_due(&self) -> bool {
+        self.last_used.elapsed() >= IDLE_UNLOAD
+            && self.drives.iter().all(|d| !d.building)
+            && self.drives.iter().any(|d| d.can_sleep && d.has_cache && d.index.is_some())
+    }
+}
+
 struct Engine {
     shared: Mutex<Shared>,
     cv: Condvar,
@@ -163,9 +180,7 @@ pub fn wake() {
     if s.stopping {
         return;
     }
-    s.last_used = Instant::now();
-    if !s.awake {
-        s.wake_requested = true;
+    if s.used() {
         eng.cv.notify_all();
     }
 }
@@ -231,9 +246,7 @@ pub fn search(query: &str, max: usize) -> Result<Vec<Hit>> {
         if s.stopping {
             return Ok(Vec::new());
         }
-        s.last_used = Instant::now();
-        if !s.awake {
-            s.wake_requested = true;
+        if s.used() {
             eng.cv.notify_all();
         }
         loop {
@@ -324,7 +337,7 @@ fn manager_loop(eng: Arc<Engine>) {
                 s.wake_requested = false;
                 s.awake = true;
                 (true, false, false, false, false)
-            } else if s.awake && s.last_used.elapsed() >= IDLE_UNLOAD && s.drives.iter().all(|d| !d.building) {
+            } else if s.awake && s.unload_due() {
                 (false, true, false, false, false)
             } else if s.awake {
                 let (next, _) = eng.cv.wait_timeout(s, FLUSH_INTERVAL).unwrap();
@@ -333,7 +346,7 @@ fn manager_loop(eng: Arc<Engine>) {
                 } else if next.wake_requested {
                     drop(next);
                     continue;
-                } else if next.last_used.elapsed() >= IDLE_UNLOAD && next.drives.iter().all(|d| !d.building) {
+                } else if next.unload_due() {
                     (false, true, false, false, false)
                 } else {
                     let save_due = next.drives.iter().any(|d| d.dirty && d.last_saved.elapsed() >= SAVE_INTERVAL);
@@ -698,6 +711,9 @@ fn sleep_drives(eng: &Arc<Engine>) {
     let mut to_save = Vec::new();
     {
         let mut s = eng.shared.lock().unwrap();
+        if s.stopping || !s.unload_due() {
+            return;
+        }
         let mut any_unloaded = false;
         for d in &mut s.drives {
             if !d.can_sleep || d.building || !d.has_cache {
@@ -1133,6 +1149,26 @@ fn long_path(path: &str) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_index_waits_after_unloading_only_eligible_drives() {
+        let drive = |can_sleep| DriveSlot {
+            letter: 'C', cache_path: PathBuf::new(), index: Some(Arc::new(RwLock::new(IndexBuilder::new("C:", 0).finish()))),
+            watcher: None, dirty: false, last_saved: Instant::now(), building: false, loading: false, has_cache: true, can_sleep,
+        };
+        let mut s = Shared {
+            drives: vec![drive(false)], awake: true, stopping: false,
+            last_used: Instant::now() - IDLE_UNLOAD, wake_requested: false,
+        };
+        assert!(!s.unload_due());
+        s.drives.push(drive(true));
+        assert!(s.unload_due());
+        s.drives[1].index = None;
+        assert!(!s.unload_due());
+        assert!(s.used());
+        assert!(s.wake_requested);
+        assert!(!s.unload_due());
+    }
 
     #[test]
     fn list_dir_and_usn_work_without_admin() {
