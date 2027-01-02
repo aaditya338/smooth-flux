@@ -305,13 +305,12 @@ pub fn is_consent(h: isize) -> bool {
 pub fn activate(h: isize) {
     unsafe {
         let w = hwnd(h);
-        // Windows refuses this for programs that run as administrator, but lets us switch to them,
-        // which brings them back as well. The question of Windows about an administrator takes neither, only the
-        // command of its own menu.
-        if IsIconic(w).as_bool() && !ShowWindowAsync(w, SW_RESTORE).as_bool() {
-            let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(SC_RESTORE as usize), LPARAM(0));
-            crate::util::foreground(w);
-            SwitchToThisWindow(w, true);
+        if IsIconic(w).as_bool() {
+            // Let Windows restore its own saved placement. SwitchToThisWindow can issue a second restore.
+            if PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(SC_RESTORE as usize), LPARAM(0)).is_ok() || ShowWindowAsync(w, SW_RESTORE).as_bool() {
+                let _ = SetForegroundWindow(GetLastActivePopup(w));
+                return;
+            }
         }
     }
     front(h);
@@ -1034,6 +1033,41 @@ pub fn says(exe: &str, what: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a Windows desktop"]
+    fn dock_restore() {
+        unsafe {
+            let w = CreateWindowExW(Default::default(), windows::core::w!("Static"), windows::core::w!("Flux restore test"), WS_OVERLAPPEDWINDOW, 120, 140, 520, 360, None, None, None, None).unwrap();
+            let pump = || {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+            };
+            for maximized in [false, true, false, true, false] {
+                let _ = ShowWindow(w, if maximized { SW_MAXIMIZE } else { SW_RESTORE });
+                let mut before = RECT::default();
+                GetWindowRect(w, &mut before).unwrap();
+                let _ = ShowWindow(w, SW_MINIMIZE);
+                pump();
+                assert!(IsIconic(w).as_bool());
+                activate(id(w));
+                pump();
+                assert!(!IsIconic(w).as_bool());
+                assert_eq!(IsZoomed(w).as_bool(), maximized);
+                let mut after = RECT::default();
+                GetWindowRect(w, &mut after).unwrap();
+                assert_eq!(before, after);
+                minimize(id(w));
+                pump();
+                activate(id(w));
+                pump();
+                assert_eq!(IsZoomed(w).as_bool(), maximized);
+            }
+            DestroyWindow(w).unwrap();
+        }
+    }
 
     #[test]
     fn a_banner_is_wider_than_the_notification_centre() {

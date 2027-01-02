@@ -655,10 +655,12 @@ impl Overlay {
                     let (_, mut s) = old.remove(k);
                     let held = held.is_some_and(|h| h.0 == *i);
                     let opens = matches!(s.what, What::Island(_)) && !matches!(what, What::Island(_));
-                    shut |= !matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
-                    // Growing swings a little, going back does not.
+                    let closing = !matches!(s.what, What::Island(_)) && matches!(what, What::Island(_));
+                    shut |= closing;
+                    // Use one spring in both directions when a panel shares its bar surface.
                     let spring = match panel {
                         _ if held || unseen => None,
+                        _ if opens || closing => motion.panel(),
                         None if r.w <= s.rect.w && r.h <= s.rect.h => motion.retreat(),
                         _ if readout => motion.readout(),
                         _ => motion.panel(),

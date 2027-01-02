@@ -417,6 +417,10 @@ impl Glass {
             return Ok(());
         }
         let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
+        // Keep the glass visible while a panel folds back into the solid bar.
+        if on && !self.settled(Instant::now()) {
+            return parts.iter().try_for_each(|v| fade_late(v, 0.0, time, time));
+        }
         parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
     }
     /// It ends where windows begin, so it throws no shadow on them.

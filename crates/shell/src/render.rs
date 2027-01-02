@@ -1257,6 +1257,36 @@ fn backdrop_refresh() -> Result<()> {
 
 #[test]
 #[ignore = "requires a Windows graphics session"]
+fn panel_close_surface() -> Result<()> {
+    unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    crate::win::register()?;
+    let gfx = Gfx::new()?;
+    let st = demo(true, None, None);
+    let m = os::util::monitors().remove(0);
+    let mut screen = overlay::Overlay::new(&gfx, &st, &m, false, false)?;
+    let motion = smooth_motion::Motion::default();
+    let mut shown = overlay::Shown::default();
+    screen.refresh(&st, motion, &shown, views::topic::ALL)?;
+    for what in [What::Home, What::Quick(Quick::Wifi), What::Quick(Quick::Bluetooth), What::Start] {
+        let i = overlay::grows_from(&st, &what).unwrap();
+        let from = screen.island(i).unwrap();
+        shown.panel = Some(Panel { what: what.clone(), monitor: m.id, from });
+        screen.refresh(&st, motion, &shown, views::topic::VIEW)?;
+        assert_eq!(screen.surface(overlay::Slot::Bar(i)).unwrap().what, what);
+        shown.panel = None;
+        screen.refresh(&st, motion, &shown, views::topic::VIEW)?;
+        assert_eq!(screen.island(i), Some(from));
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a Windows graphics session"]
 fn radio_switch_surface() -> Result<()> {
     use crate::surface::{Cx, Surface};
     use smooth_compose::{parts::Lens, Backdrop, GlassStyle};

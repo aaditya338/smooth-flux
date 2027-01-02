@@ -1,5 +1,12 @@
 # Changes
 
+## 0.8.2
+
+- Restore minimized apps from the dock in their previous windowed or maximized state.
+- Keep the glass visible as panels shrink back into a filled taskbar. Opening and closing now use the same spring.
+
+For Windows 11 x64, download smooth-flux-setup.exe to install. The built-in updater uses smooth-flux.exe. Both files are unsigned.
+
 ## 0.8.1
 
 - Start Flux at sign-in without an added delay when **Start with Windows** is enabled. The per-user scheduled task runs on battery power too.
