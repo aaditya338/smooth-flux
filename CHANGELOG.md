@@ -1,5 +1,12 @@
 # Changes
 
+## 0.8.3
+
+- Retry opening clipboard history when Windows temporarily cannot unlock it. Keep the original file safe during retries.
+- Recover readable Stash history set aside by earlier versions when the history counter restarted. Keep newer copies and pins.
+
+For Windows 11 x64, download smooth-flux-setup.exe to install. The built-in updater uses smooth-flux.exe. Both files are unsigned.
+
 ## 0.8.2
 
 - Restore minimized apps from the dock in their previous windowed or maximized state.

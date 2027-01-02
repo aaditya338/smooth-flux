@@ -289,6 +289,7 @@ pub struct App {
     /// What to show if no other song follows.
     next_track: Option<media::Track>,
     pub unsaved: Unsaved,
+    stash_unread: bool,
     writer: store::Writer,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
@@ -456,7 +457,7 @@ impl App {
         st.battery_history = store::load(&file("battery-history.json"));
         st.todos = store::load(&file(TODOS));
         st.own = store::load(&file(OWN));
-        st.stash = store::load_with(&file(STASH), vault::unseal);
+        let restored = st.stash.restore(&file(STASH), vault::unseal);
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
@@ -505,6 +506,7 @@ impl App {
             timers: vec![],
             next_track: None,
             unsaved: Unsaved::default(),
+            stash_unread: restored.is_err(),
             writer,
             lister: wins::Lister::default(),
             walls: HashMap::new(),
@@ -582,11 +584,14 @@ impl App {
             quit: false,
         };
         a.tidy();
-        if a.st.stash.forget_codes() {
+        if a.st.stash.forget_codes() || !matches!(restored, Ok(false)) {
             a.unsaved.stash = true;
             a.after(Tick::Save, 1000);
         }
-        crate::clips::sweep(&a.st.stash);
+        if !a.stash_unread {
+            a.expire_clips();
+            crate::clips::sweep(&a.st.stash);
+        }
         a.look();
         a.windows();
         a.build()?;
@@ -3975,6 +3980,13 @@ impl App {
     }
 
     pub fn save(&mut self) {
+        if self.stash_unread && self.st.stash.restore(&file(STASH), vault::unseal).is_ok() {
+            self.stash_unread = false;
+            self.st.stash.forget_codes();
+            self.expire_clips();
+            self.list_clips();
+            self.unsaved.stash = true;
+        }
         let u = std::mem::take(&mut self.unsaved);
         let (st, to) = (&self.st, &self.writer);
         let mut ok = true;
@@ -3988,7 +4000,7 @@ impl App {
             ok &= to.save(file(OWN), &st.own).is_ok();
         }
         if u.stash {
-            ok &= serde_json::to_vec(&st.stash).is_ok_and(|b| to.write(file(STASH), b, vault::seal).is_ok());
+            ok &= !self.stash_unread && serde_json::to_vec(&st.stash).is_ok_and(|b| to.write(file(STASH), b, vault::seal).is_ok());
         }
         if u.screen {
             ok &= to.save(file(SCREEN), &st.screen).is_ok();

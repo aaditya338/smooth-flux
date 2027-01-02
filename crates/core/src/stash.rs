@@ -259,6 +259,44 @@ impl Stash {
     pub const fn pictures(others: usize) -> usize {
         others * 2 / 5
     }
+    /// A failed Windows unseal must leave the original in place for the next retry.
+    pub fn restore(&mut self, path: &Path, open: crate::store::Open) -> std::io::Result<bool> {
+        let read = |bytes| -> std::io::Result<Self> { Ok(serde_json::from_slice(&open(bytes)?)?) };
+        let mut disk = match std::fs::read(path) {
+            Ok(bytes) => read(bytes)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => return Err(e),
+        };
+        // Older builds moved unreadable history aside and restarted the ID counter.
+        // Never replay an overlapping backup or undo an explicit clear.
+        let mut recovered = false;
+        if let Ok(old) = std::fs::read(path.with_extension("bad")).and_then(read) {
+            let reset = disk.next < old.next && disk.items.last().is_some_and(|last| old.items.iter().all(|i| i.at < last.at));
+            if (disk.next == 0 && disk.items.is_empty()) || reset {
+                disk.append_older(old);
+                recovered = true;
+            }
+        }
+        if self.items.is_empty() {
+            disk.most = self.most;
+            *self = disk;
+        } else {
+            self.append_older(disk);
+        }
+        Ok(recovered)
+    }
+    fn append_older(&mut self, old: Self) {
+        self.next = self.next.max(old.next);
+        for mut item in old.items {
+            if let Some(new) = self.items.iter_mut().find(|i| i.kind == item.kind) {
+                new.pinned |= item.pinned;
+            } else {
+                self.next += 1;
+                item.id = self.next;
+                self.items.push(item);
+            }
+        }
+    }
     /// The same thing copied again moves up. Returns image files that fell out.
     pub fn push(&mut self, kind: StashKind, at: i64, picture: Option<Picture>) -> Vec<String> {
         let mut new = match self.items.iter().position(|x| x.kind == kind) {
@@ -401,6 +439,34 @@ mod tests {
 
     fn text(t: &str) -> StashKind {
         StashKind::Text(t.into())
+    }
+    #[test]
+    fn restore_after_failed_open() {
+        let path = std::env::temp_dir().join(format!("flux-restore-{}.json", std::process::id()));
+        let bad = path.with_extension("bad");
+        let mut old = Stash::default();
+        old.push(text("old"), 1, None);
+        old.push(text("same"), 2, None);
+        old.items[0].pinned = true;
+        crate::store::save(&bad, &old).unwrap();
+        let mut current = Stash::default();
+        current.push(text("same"), 3, None);
+        crate::store::save(&path, &current).unwrap();
+        let mut live = Stash::default();
+        assert!(live.restore(&path, |_| Err(std::io::ErrorKind::PermissionDenied.into())).is_err());
+        live.push(text("during retry"), 4, None);
+        assert!(live.restore(&path, Ok).unwrap());
+        assert_eq!(live.items.len(), 3);
+        assert!(live.items[1].pinned);
+        assert_eq!(live.items[2].kind, text("old"));
+        assert_eq!(live.items.iter().map(|i| i.id).collect::<HashSet<_>>().len(), 3);
+        live.remove(live.items[2].id);
+        crate::store::save(&path, &live).unwrap();
+        let mut again = Stash::default();
+        assert!(!again.restore(&path, Ok).unwrap());
+        assert_eq!(again.items, live.items);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(bad).unwrap();
     }
     fn image(n: impl std::fmt::Display) -> StashKind {
         StashKind::Image(format!("{n}.png"))
